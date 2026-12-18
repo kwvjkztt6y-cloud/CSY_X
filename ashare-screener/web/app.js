@@ -13,7 +13,7 @@ const state = {
   ffKind: "industry", ffPeriod: "即时", ff: null,
   holdings: null,
   recentStocks: loadRecentStocks(),
-  drawer: { open: false, origin: null, snapshot: null },
+  drawer: { open: false, origin: null, snapshot: null, historyPushed: false },
   quote: null, dailyAsOf: "",
 };
 
@@ -37,6 +37,16 @@ function dayLabel(d) {
   return `${d}（周${WEEK_CN[dt.getDay()]}）`;
 }
 function dayShort(d) { return d ? d.slice(5) : "--"; }
+function localDayStr(dt = new Date()) {
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${dt.getFullYear()}-${m}-${d}`;
+}
+function pushMsgDay(msg) {
+  const p = (msg && msg.payload) || {};
+  return String(p.trade_date || (msg && msg.trade_date)
+    || (msg && msg.generated_at) || p.generated_at || "").slice(0, 10);
+}
 
 /* ================= 行情 / 日线 双时间口径（契约 v1.6.0 §2） ================= */
 const QUOTE_SESSIONS = ["midday", "close", "prev_close"];
@@ -338,14 +348,33 @@ function pollRefresh() {
 }
 
 /* ================= 页签 ================= */
+const tabScrollTops = new Map();
+let activeTabName = "";
+function restoreTabScroll(name, y) {
+  let tries = 0;
+  const apply = () => {
+    if (activeTabName !== name) return;
+    window.scrollTo(0, y);
+    if (tries++ < 2) setTimeout(apply, 120);
+  };
+  requestAnimationFrame(apply);
+}
 function activateTab(name) {
   const tab = document.querySelector(`.tab[data-tab="${name}"]`);
   if (!tab) return false;
+  const prev = activeTabName || (document.querySelector(".tab.active")?.dataset.tab || "");
+  const changed = !!prev && prev !== name;
+  if (changed) tabScrollTops.set(prev, window.scrollY);
   $$(".tab").forEach(x => x.classList.remove("active"));
   $$(".page").forEach(x => x.classList.remove("active"));
   tab.classList.add("active");
   const page = $("#tab-" + name);
   if (page) page.classList.add("active");
+  activeTabName = name;
+  if (changed) {
+    const y = tabScrollTops.get(name) || 0;
+    restoreTabScroll(name, y);
+  }
   if (name === "signals") { loadSignals(); loadPushCard("postmarket"); }
   if (name === "premarket") { loadPremarket(); loadPushCard("premarket"); }
   if (name === "push") loadPush();
@@ -944,6 +973,13 @@ function describeCodeSource(link) {
   if (link.closest("#boardTable")) return "板块热点";
   return "列表";
 }
+const DRAWER_HISTORY_KEY = "__ashareStockDrawer";
+function pushDrawerHistory() {
+  try {
+    history.pushState({ ...(history.state || {}), [DRAWER_HISTORY_KEY]: true }, "", location.href);
+    state.drawer.historyPushed = true;
+  } catch (e) { /* 隐私模式等禁用 History API 时保持可用 */ }
+}
 function openStockDrawer(code, opts = {}) {
   code = String(code || "").trim();
   if (!/^\d{6}$/.test(code)) { toast("请输入 6 位股票代码", true); return; }
@@ -952,6 +988,7 @@ function openStockDrawer(code, opts = {}) {
   if (!state.drawer.open) {
     state.drawer.snapshot = captureScroll();
     state.drawer.origin = opts.origin || null;
+    pushDrawerHistory();
   } else if (opts.origin) {
     state.drawer.origin = opts.origin;
   }
@@ -972,20 +1009,29 @@ function openStockDrawer(code, opts = {}) {
     if (btn) btn.focus({ preventScroll: true });
   }, 30);
 }
-function closeStockDrawer() {
+function closeStockDrawer(opts = {}) {
   const drawer = $("#stockDrawer");
   if (!drawer || !state.drawer.open) return;
   const origin = state.drawer.origin;
   const snap = state.drawer.snapshot;
+  const popHistory = !opts.fromHistory && state.drawer.historyPushed;
   state.drawer.open = false;
   state.drawer.origin = null;
   state.drawer.snapshot = null;
+  state.drawer.historyPushed = false;
   drawer.classList.add("hidden");
   drawer.setAttribute("aria-hidden", "true");
   document.body.classList.remove("drawer-open");
   restoreScroll(snap);
+  setTimeout(() => { if (!state.drawer.open) restoreScroll(snap); }, 80);
   if (origin) flashOrigin(origin);
+  if (popHistory) {
+    try { history.back(); } catch (e) { /* History API 不可用时忽略 */ }
+  }
 }
+window.addEventListener("popstate", () => {
+  if (state.drawer.open) closeStockDrawer({ fromHistory: true });
+});
 function flashOrigin(origin) {
   let el = origin && origin.el;
   if (!el || !el.isConnected) {
@@ -1822,13 +1868,22 @@ function renderPushOutcomeStats() {
   const o = pushState.outcomes;
   const buckets = Array.isArray(o.buckets) ? o.buckets : [];
   if (!o.loaded) { box.innerHTML = `<div class="empty">加载中…</div>`; return; }
-  if (!buckets.length) { box.innerHTML = `<div class="empty">暂无样本</div>`; return; }
+  const settled = buckets.reduce((n, b) => n + (Number(b.samples) || 0), 0);
+  if (!buckets.length || settled === 0) {
+    const scope = o.window ? `近 ${o.window} 个交易日` : "全部样本";
+    const pending = Number(o.pending);
+    const pendingText = Number.isFinite(pending) && pending > 0 ? `；待结算 ${pending} 笔` : "";
+    box.innerHTML = `<div class="empty push-outcome-empty">${escHtml(scope)}暂无已结算样本（T+1 开盘进场、持有期满结算）${escHtml(pendingText)}</div>`;
+    return;
+  }
   box.innerHTML = buckets.map(b => {
     const key = String(b.bucket || "").toLowerCase();
     const label = PUSH_OUTCOME_BUCKET_LABEL[key] || b.bucket || "—";
     const rate = b.win_rate;
     const nullRate = rate === null || rate === undefined;
-    const display = b.display || (nullRate ? "暂无样本" : `${rate}%`);
+    const samples = Number(b.samples) || 0;
+    const display = samples === 0 ? "未到结算日"
+      : (b.display || (nullRate ? "样本不足" : `${rate}%`));
     const sub = nullRate ? "" : `<div class="po-sub">${pushNumText(b.samples, 0)} 笔 / ${pushNumText(b.wins, 0)} 胜</div>`;
     return `<div class="push-outcome-card" data-bucket="${escHtml(key)}" data-rate="${nullRate ? "null" : escHtml(rate)}">
       <div class="po-label">${escHtml(label)}</div>
@@ -1837,16 +1892,28 @@ function renderPushOutcomeStats() {
     </div>`;
   }).join("");
 }
+async function loadPendingOutcomeCount() {
+  const total = status => pushCall(PUSH_API.outcomesList, { param: `status=${status}&page_size=1` })
+    .then(d => Number(d.total) || 0).catch(() => 0);
+  try {
+    const [filled, pending] = await Promise.all([total("filled"), total("pending")]);
+    return filled + pending;
+  } catch (e) { return null; }
+}
 async function loadPushOutcomeSummary() {
   const box = $("#pushOutcomeStats");
   if (box) box.innerHTML = `<div class="empty">加载中…</div>`;
   try {
-    const d = await pushCall(PUSH_API.outcomesSummary, { param: pushState.outcomes.window });
+    const [d, pending] = await Promise.all([
+      pushCall(PUSH_API.outcomesSummary, { param: pushState.outcomes.window }),
+      loadPendingOutcomeCount(),
+    ]);
     pushState.outcomes = {
       window: pushState.outcomes.window,
       buckets: Array.isArray(d.buckets) ? d.buckets : [],
       cutoff: d.cutoff || null,
       fee_bps: d.fee_bps,
+      pending,
       loaded: true,
     };
     renderPushOutcomeStats();
@@ -2537,8 +2604,23 @@ function renderPushCard(msg) {
 function renderTodayConclusion() {
   const box = $("#todayConclusion");
   if (!box) return;
-  const msg = pushState.latest.postmarket || pushState.latest.premarket;
-  if (!msg || !msg.id) {
+  const today = localDayStr();
+  const isPublished = m => !!(m && m.id && m.status === "published");
+  const pm = pushState.latest.postmarket;
+  const md = pushState.latest.midday;
+  const pre = pushState.latest.premarket;
+  let msg = null;
+  let relation = "";
+  if (isPublished(pm) && pushMsgDay(pm) === today) {
+    msg = pm; relation = "today";
+  } else if (isPublished(md) && pushMsgDay(md) === today) {
+    msg = md; relation = "today";
+  } else if (isPublished(pm)) {
+    msg = pm; relation = "recent";
+  } else if (isPublished(pre)) {
+    msg = pre; relation = "recent";
+  }
+  if (!msg) {
     box.innerHTML = `<div class="tc-head"><b>今日结论</b><span class="pc-actions">
         <button class="btn tiny ghost" data-goto-tab="push">打开推送</button></span></div>
       <div class="empty">今日暂无已发布推送，可先到「推送」查看历史消息。</div>`;
@@ -2552,7 +2634,9 @@ function renderTodayConclusion() {
   const tc = pushTierCounts(p);
   const kind = p.kind || msg.kind;
   const kindLabel = PUSH_KIND_LABEL[kind] || "推送";
-  const bits = [`${p.trade_date || msg.trade_date || ""} ${kindLabel}`];
+  const day = pushMsgDay(msg);
+  const title = relation === "today" ? "今日结论" : `最近一次 ${dayShort(day)} ${kindLabel}`;
+  const bits = [`${day} ${kindLabel}`];
   if (tc.A !== null || tc.B !== null) {
     bits.push(`A ${tc.A === null ? "—" : tc.A} 只 / B ${tc.B === null ? "—" : tc.B} 只（日线）`);
   }
@@ -2562,8 +2646,8 @@ function renderTodayConclusion() {
   const summary = h.text || msg.summary || "";
   const chips = items.slice(0, 3).map((it, i) => `<span class="pcc-dir"><b>${escHtml(it.rank || i + 1)}</b>${escHtml(it.industry || "行业缺失")}${pushNum(it.limit_up_count) !== null ? `<i>${pushNumText(it.limit_up_count, 0)} 家涨停</i>` : ""}</span>`).join("");
   box.innerHTML = `<div class="tc-head">
-      <span class="tag ${kind === "premarket" ? "warn" : "s2"}">${kindLabel}</span>
-      <b>今日结论</b>
+      <span class="tag ${kind === "premarket" ? "warn" : (kind === "midday" ? "s3" : "s2")}">${kindLabel}</span>
+      <b>${escHtml(title)}</b>
       <span class="muted small">${escHtml(msg.generated_at || "")}</span>
       <span class="pc-actions">
         <button class="btn tiny ghost" data-goto-tab="push">打开推送</button>
