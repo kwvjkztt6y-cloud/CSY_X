@@ -1,0 +1,835 @@
+[
+  {
+    "id": 1025,
+    "kind": "postmarket",
+    "trade_date": "2026-12-18",
+    "status": "draft",
+    "version": 1,
+    "late": false,
+    "generated_at": "2026-12-18 15:45:20",
+    "published_at": null,
+    "read_at": null,
+    "error": null,
+    "notice_code": "FEW_DIRECTIONS",
+    "degraded": [],
+    "text": "【盘后选股】2026-12-18（草稿，尚未发布）",
+    "payload": {
+      "schema_version": "1.1",
+      "kind": "postmarket",
+      "trade_date": "2026-12-18",
+      "generated_at": "2026-12-18 15:45:20",
+      "data": {
+        "data_date": "2026-12-18",
+        "scan_at": "2026-12-18 15:33:00",
+        "universe": 5223,
+        "scanned": 5218,
+        "aggregation": "industry",
+        "industry_coverage": {
+          "covered": 5222,
+          "total": 5223
+        },
+        "degraded": []
+      },
+      "sections": [
+        {
+          "type": "headline",
+          "title": "盘后选股",
+          "tone": "均衡",
+          "text": "草稿：今日方向已生成，等待 16:10 发布"
+        },
+        {
+          "type": "directions",
+          "aggregation": "industry",
+          "as_of_date": "2026-12-18",
+          "limit": 3,
+          "count": 1,
+          "candidates_count": 2,
+          "unclassified_count": 0,
+          "items": [
+            {
+              "rank": 1,
+              "industry": "半导体",
+              "direction_score": 4.2,
+              "limit_up_count": 3,
+              "max_boards": 2,
+              "board_dist": {
+                "1": 1,
+                "2": 2,
+                "3": 0,
+                "4+": 0
+              },
+              "pct_chg_avg": 3.1,
+              "rank_pct": 1,
+              "net_inflow_yi": 8.1,
+              "logic": "草稿示例：3 只涨停，2 只 2 连板",
+              "members": [
+                {
+                  "code": "603501",
+                  "name": "韦尔股份",
+                  "boards": 2,
+                  "pct_chg": 10.0,
+                  "close": 128.6
+                }
+              ],
+              "trigger": "板块高开 >1%",
+              "invalidate": "龙头竞价跌 >3%"
+            }
+          ]
+        },
+        {
+          "type": "disclaimer",
+          "text": "本内容为量化统计结果，不构成投资建议。"
+        }
+      ]
+    }
+  },
+  {
+    "id": 1024,
+    "kind": "postmarket",
+    "trade_date": "2026-12-17",
+    "status": "published",
+    "version": 1,
+    "late": false,
+    "generated_at": "2026-12-17 15:52:10",
+    "published_at": "2026-12-17 16:10:05",
+    "read_at": null,
+    "error": null,
+    "notice_code": "FEW_DIRECTIONS",
+    "degraded": [],
+    "text": "【盘后选股】2026-12-17\n数据截止 2026-12-17 ｜ 生成 2026-12-17 15:52:10 ｜ 扫描 5218/5223 只\n\n盘后选股：今日命中 133 只，通过风险过滤 19 只，A 档 3 只 / B 档 5 只\n\nA 档核心清单\n· 603501 韦尔股份  收盘 128.60  +3.24%  2 板  评分 86\n  策略：龙头中位介入 + 双响炮\n  参考买点 127.96（127.31–129.89）｜ 止损 122.17 ｜ 目标 141.46 ｜ 持有 3-8 个交易日\n· 002371 北方华创  收盘 412.30  +2.68%  1 板  评分 83\n· 300124 汇川技术  收盘 68.42  +1.95%  1 板  评分 81\n\nB 档观察清单\n· 002049 紫光国微  收盘 96.15  +4.12%  1 板  评分 74\n· 601689 拓普集团  收盘 56.80  +2.31%  1 板  评分 71\n· 002050 三花智控  收盘 32.46  +1.18%  1 板  评分 68\n\n次日方向（行业聚合）\n1. 半导体（涨停 4 家 · 最高 2 板 · 板块等权 +3.82%）\n2. 汽车零部件（涨停 4 家 · 最高 1 板 · 板块等权 +2.15%）\n\n今日仅 2 个行业形成梯队，未形成第三方向\n本内容为量化统计结果，不构成投资建议。",
+    "payload": {
+      "schema_version": "1.1",
+      "kind": "postmarket",
+      "trade_date": "2026-12-17",
+      "generated_at": "2026-12-17 15:52:10",
+      "data": {
+        "data_date": "2026-12-17",
+        "scan_at": "2026-12-17 15:33:08",
+        "universe": 5223,
+        "scanned": 5218,
+        "aggregation": "industry",
+        "industry_coverage": {
+          "covered": 5222,
+          "total": 5223
+        },
+        "degraded": [],
+        "disclaimer": "本内容为量化统计结果，不构成投资建议"
+      },
+      "sections": [
+        {
+          "type": "headline",
+          "title": "盘后选股",
+          "tone": "均衡偏防守",
+          "text": "今日命中 133 只，通过风险过滤 19 只，A 档 3 只 / B 档 5 只"
+        },
+        {
+          "type": "directions",
+          "aggregation": "industry",
+          "as_of_date": "2026-12-17",
+          "limit": 3,
+          "count": 2,
+          "candidates_count": 5,
+          "unclassified_count": 1,
+          "items": [
+            {
+              "rank": 1,
+              "industry": "半导体",
+              "direction_score": 4.8,
+              "limit_up_count": 4,
+              "max_boards": 2,
+              "board_dist": {
+                "1": 2,
+                "2": 2,
+                "3": 0,
+                "4+": 0
+              },
+              "pct_chg_avg": 3.82,
+              "rank_pct": 1,
+              "net_inflow_yi": 12.5,
+              "logic": "昨日 4 只涨停，其中 2 只 2 连板，板块涨幅居首",
+              "members": [
+                {
+                  "code": "603501",
+                  "name": "韦尔股份",
+                  "boards": 2,
+                  "pct_chg": 10.0,
+                  "close": 128.6
+                },
+                {
+                  "code": "002049",
+                  "name": "紫光国微",
+                  "boards": 1,
+                  "pct_chg": 9.98,
+                  "close": 96.15
+                }
+              ],
+              "trigger": "板块高开 >1% 且龙头竞价不炸",
+              "invalidate": "龙头竞价跌 >3%"
+            },
+            {
+              "rank": 2,
+              "industry": "汽车零部件",
+              "direction_score": 4.0,
+              "limit_up_count": 4,
+              "max_boards": 1,
+              "board_dist": {
+                "1": 4,
+                "2": 0,
+                "3": 0,
+                "4+": 0
+              },
+              "pct_chg_avg": 2.15,
+              "rank_pct": 3,
+              "net_inflow_yi": null,
+              "logic": "昨日 4 只涨停，均为首板，梯队待观察",
+              "members": [
+                {
+                  "code": "601689",
+                  "name": "拓普集团",
+                  "boards": 1,
+                  "pct_chg": 10.01,
+                  "close": 56.8
+                }
+              ],
+              "trigger": "关注 2 进 3 的晋级情况，晋级率 <50% 只做低吸",
+              "invalidate": "首板集体低开翻绿"
+            }
+          ]
+        },
+        {
+          "type": "tier",
+          "tier": "A",
+          "title": "A 档核心清单",
+          "items": [
+            {
+              "code": "603501",
+              "name": "韦尔股份",
+              "industry": "半导体",
+              "close": 128.6,
+              "pct_chg": 3.24,
+              "strategies": [
+                "s1",
+                "s3"
+              ],
+              "score": 86,
+              "score_detail": {
+                "S1": 30,
+                "S2": 22,
+                "S3": 20,
+                "S4": 16,
+                "R": 5
+              },
+              "boards": 2,
+              "buy_ref": 127.96,
+              "buy_range": [
+                127.31,
+                129.89
+              ],
+              "stop_loss": 122.17,
+              "target_price": 141.46,
+              "hold_days": "3-8 个交易日",
+              "amount": 1832000000,
+              "reason": "共振 2、涨幅 3.24%、量能/趋势达标"
+            },
+            {
+              "code": "002371",
+              "name": "北方华创",
+              "industry": "半导体",
+              "close": 412.3,
+              "pct_chg": 2.68,
+              "strategies": [
+                "s2"
+              ],
+              "score": 83,
+              "score_detail": {
+                "S1": 15,
+                "S2": 22,
+                "S3": 20,
+                "S4": 16,
+                "R": 5
+              },
+              "boards": 1,
+              "buy_ref": 410.24,
+              "buy_range": [
+                408.18,
+                416.42
+              ],
+              "stop_loss": 391.69,
+              "target_price": 453.53,
+              "hold_days": "3-8 个交易日",
+              "amount": 2450000000,
+              "reason": "回踩 10 日线未破，量能缩至 5 日均量 0.7 倍"
+            },
+            {
+              "code": "300124",
+              "name": "汇川技术",
+              "industry": "通用设备",
+              "close": 68.42,
+              "pct_chg": 1.95,
+              "strategies": [
+                "s1"
+              ],
+              "score": 81,
+              "score_detail": {
+                "S1": 15,
+                "S2": 22,
+                "S3": 20,
+                "S4": 16,
+                "R": 5
+              },
+              "boards": 1,
+              "buy_ref": 68.08,
+              "buy_range": [
+                67.74,
+                69.1
+              ],
+              "stop_loss": 65.0,
+              "target_price": 75.26,
+              "hold_days": "3-8 个交易日",
+              "amount": 980000000,
+              "reason": "MA5>MA10>MA20，MACD 零轴上方二次金叉"
+            }
+          ]
+        },
+        {
+          "type": "tier",
+          "tier": "B",
+          "title": "B 档观察清单",
+          "items": [
+            {
+              "code": "002049",
+              "name": "紫光国微",
+              "industry": "半导体",
+              "close": 96.15,
+              "pct_chg": 4.12,
+              "strategies": [
+                "s3"
+              ],
+              "score": 74,
+              "score_detail": {
+                "S1": 15,
+                "S2": 22,
+                "S3": 20,
+                "S4": 16,
+                "R": 5
+              },
+              "boards": 1,
+              "buy_ref": 95.67,
+              "buy_range": [
+                95.19,
+                97.11
+              ],
+              "stop_loss": 91.34,
+              "target_price": 105.77,
+              "hold_days": "3-8 个交易日",
+              "amount": 1260000000,
+              "reason": "首板放量，看次日承接"
+            },
+            {
+              "code": "601689",
+              "name": "拓普集团",
+              "industry": "汽车零部件",
+              "close": 56.8,
+              "pct_chg": 2.31,
+              "strategies": [
+                "s2"
+              ],
+              "score": 71,
+              "score_detail": {
+                "S1": 15,
+                "S2": 22,
+                "S3": 20,
+                "S4": 16,
+                "R": 5
+              },
+              "boards": 1,
+              "buy_ref": 56.52,
+              "buy_range": [
+                56.23,
+                57.37
+              ],
+              "stop_loss": 53.96,
+              "target_price": 62.48,
+              "hold_days": "3-8 个交易日",
+              "amount": 720000000,
+              "reason": "板块内二线，需等放量"
+            },
+            {
+              "code": "002050",
+              "name": "三花智控",
+              "industry": "汽车零部件",
+              "close": 32.46,
+              "pct_chg": 1.18,
+              "strategies": [
+                "s1",
+                "s2"
+              ],
+              "score": 68,
+              "score_detail": {
+                "S1": 30,
+                "S2": 22,
+                "S3": 20,
+                "S4": 16,
+                "R": 5
+              },
+              "boards": 1,
+              "buy_ref": 32.3,
+              "buy_range": [
+                32.14,
+                32.78
+              ],
+              "stop_loss": 30.84,
+              "target_price": 35.71,
+              "hold_days": "3-8 个交易日",
+              "amount": 540000000,
+              "reason": "突破 20 日平台，量能待确认"
+            }
+          ]
+        },
+        {
+          "type": "notice",
+          "code": "FEW_DIRECTIONS",
+          "level": "info",
+          "text": "今日仅 2 个行业形成梯队，未形成第三方向"
+        },
+        {
+          "type": "disclaimer",
+          "text": "方向按东财行业分类聚合，不代表建议买入。本内容为量化统计结果，不构成投资建议。"
+        }
+      ]
+    }
+  },
+  {
+    "id": 1023,
+    "kind": "premarket",
+    "trade_date": "2026-12-18",
+    "status": "published",
+    "version": 1,
+    "late": false,
+    "generated_at": "2026-12-18 07:50:12",
+    "published_at": "2026-12-18 08:00:03",
+    "read_at": null,
+    "error": null,
+    "notice_code": "EXTERNAL_DATA_ABSENT",
+    "degraded": [],
+    "text": "【盘前热点】2026-12-18\n数据截止 2026-12-17 ｜ 生成 2026-12-18 07:50:12\n\n盘前热点：昨日情绪小幅回暖，连板高度 4 板，今日宜均衡、不追高位\n\n今日关注方向（行业聚合）\n1. 半导体\n2. 汽车零部件\n3. 电池\n\n隔夜外盘与早间公告未接入\n本内容为量化统计结果，不构成投资建议。",
+    "payload": {
+      "schema_version": "1.1",
+      "kind": "premarket",
+      "trade_date": "2026-12-18",
+      "generated_at": "2026-12-18 07:50:12",
+      "data": {
+        "data_date": "2026-12-17",
+        "scan_at": "2026-12-17 15:33:08",
+        "universe": 5223,
+        "scanned": 5218,
+        "aggregation": "industry",
+        "industry_coverage": {
+          "covered": 5222,
+          "total": 5223
+        },
+        "degraded": []
+      },
+      "sections": [
+        {
+          "type": "headline",
+          "title": "盘前热点",
+          "tone": "均衡",
+          "text": "昨日情绪小幅回暖，连板高度 4 板，成交额 1.12 万亿仍偏低，今日宜均衡、不追高位"
+        },
+        {
+          "type": "directions",
+          "aggregation": "industry",
+          "as_of_date": "2026-12-17",
+          "limit": 3,
+          "count": 3,
+          "candidates_count": 4,
+          "unclassified_count": 1,
+          "items": [
+            {
+              "rank": 1,
+              "industry": "半导体",
+              "direction_score": 4.8,
+              "limit_up_count": 4,
+              "max_boards": 2,
+              "board_dist": {
+                "1": 2,
+                "2": 2,
+                "3": 0,
+                "4+": 0
+              },
+              "pct_chg_avg": 3.82,
+              "rank_pct": 1,
+              "net_inflow_yi": 12.5,
+              "logic": "昨日 4 只涨停，2 只 2 连板，板块等权涨幅居首",
+              "members": [
+                {
+                  "code": "603501",
+                  "name": "韦尔股份",
+                  "boards": 2,
+                  "pct_chg": 10.0,
+                  "close": 128.6
+                },
+                {
+                  "code": "002049",
+                  "name": "紫光国微",
+                  "boards": 1,
+                  "pct_chg": 9.98,
+                  "close": 96.15
+                }
+              ],
+              "trigger": "板块高开 >1% 且龙头竞价不炸",
+              "invalidate": "龙头竞价跌 >3%"
+            },
+            {
+              "rank": 2,
+              "industry": "汽车零部件",
+              "direction_score": 4.0,
+              "limit_up_count": 4,
+              "max_boards": 1,
+              "board_dist": {
+                "1": 4,
+                "2": 0,
+                "3": 0,
+                "4+": 0
+              },
+              "pct_chg_avg": 2.15,
+              "rank_pct": 3,
+              "net_inflow_yi": null,
+              "logic": "昨日 4 只涨停，均为首板，梯队待观察",
+              "members": [
+                {
+                  "code": "601689",
+                  "name": "拓普集团",
+                  "boards": 1,
+                  "pct_chg": 10.01,
+                  "close": 56.8
+                },
+                {
+                  "code": "002050",
+                  "name": "三花智控",
+                  "boards": 1,
+                  "pct_chg": 9.99,
+                  "close": 32.46
+                }
+              ],
+              "trigger": "关注 2 进 3 晋级率，<50% 只做低吸",
+              "invalidate": "首板集体低开翻绿"
+            },
+            {
+              "rank": 3,
+              "industry": "电池",
+              "direction_score": 3.6,
+              "limit_up_count": 3,
+              "max_boards": 2,
+              "board_dist": {
+                "1": 2,
+                "2": 1,
+                "3": 0,
+                "4+": 0
+              },
+              "pct_chg_avg": 2.6,
+              "rank_pct": 5,
+              "net_inflow_yi": -3.2,
+              "logic": "昨日 3 只涨停，1 只 2 连板，板块等权涨幅前五",
+              "members": [
+                {
+                  "code": "300750",
+                  "name": "宁德时代",
+                  "boards": 2,
+                  "pct_chg": 9.99,
+                  "close": 268.4
+                }
+              ],
+              "trigger": "板块平开或高开，龙头分时不破均价",
+              "invalidate": "龙头低开 >2% 且 30 分钟未回补"
+            }
+          ]
+        },
+        {
+          "type": "notice",
+          "code": "EXTERNAL_DATA_ABSENT",
+          "level": "info",
+          "text": "隔夜外盘与早间公告未接入，本推仅基于本地行情与财务数据"
+        },
+        {
+          "type": "disclaimer",
+          "text": "方向按东财行业分类聚合，不代表建议买入。本内容为量化统计结果，不构成投资建议。"
+        }
+      ]
+    }
+  },
+  {
+    "id": 1022,
+    "kind": "postmarket",
+    "trade_date": "2026-12-16",
+    "status": "published",
+    "version": 1,
+    "late": false,
+    "generated_at": "2026-12-16 15:48:33",
+    "published_at": "2026-12-16 16:10:02",
+    "read_at": "2026-12-16 18:22:41",
+    "error": null,
+    "notice_code": "NO_LIMIT_UP",
+    "degraded": [],
+    "text": "【盘后选股】2026-12-16\n今日涨停 0 家，未生成方向。\n本内容为量化统计结果，不构成投资建议。",
+    "payload": {
+      "schema_version": "1.1",
+      "kind": "postmarket",
+      "trade_date": "2026-12-16",
+      "generated_at": "2026-12-16 15:48:33",
+      "data": {
+        "data_date": "2026-12-16",
+        "scan_at": "2026-12-16 15:31:20",
+        "universe": 5223,
+        "scanned": 5219,
+        "aggregation": "industry",
+        "industry_coverage": {
+          "covered": 5222,
+          "total": 5223
+        },
+        "degraded": []
+      },
+      "sections": [
+        {
+          "type": "headline",
+          "title": "盘后选股",
+          "tone": "防守",
+          "text": "今日涨停 0 家，无满足门槛的行业，暂不形成次日方向"
+        },
+        {
+          "type": "directions",
+          "aggregation": "industry",
+          "as_of_date": "2026-12-16",
+          "limit": 3,
+          "count": 0,
+          "candidates_count": 0,
+          "unclassified_count": 0,
+          "items": []
+        },
+        {
+          "type": "notice",
+          "code": "NO_LIMIT_UP",
+          "level": "info",
+          "text": "今日全市场无涨停个股，未生成方向"
+        },
+        {
+          "type": "disclaimer",
+          "text": "本内容为量化统计结果，不构成投资建议。"
+        }
+      ]
+    }
+  },
+  {
+    "id": 1021,
+    "kind": "postmarket",
+    "trade_date": "2026-12-15",
+    "status": "published",
+    "version": 1,
+    "late": false,
+    "generated_at": "2026-12-15 15:55:47",
+    "published_at": "2026-12-15 16:10:08",
+    "read_at": "2026-12-15 17:05:12",
+    "error": null,
+    "notice_code": "INDUSTRY_DEGRADED",
+    "degraded": [
+      "industry"
+    ],
+    "text": "【盘后选股】2026-12-15\n行业覆盖率 93.8%，方向可能不完整。",
+    "payload": {
+      "schema_version": "1.1",
+      "kind": "postmarket",
+      "trade_date": "2026-12-15",
+      "generated_at": "2026-12-15 15:55:47",
+      "data": {
+        "data_date": "2026-12-15",
+        "scan_at": "2026-12-15 15:32:19",
+        "universe": 5223,
+        "scanned": 4900,
+        "aggregation": "industry",
+        "industry_coverage": {
+          "covered": 4900,
+          "total": 5223
+        },
+        "degraded": [
+          "industry"
+        ]
+      },
+      "sections": [
+        {
+          "type": "headline",
+          "title": "盘后选股",
+          "tone": "均衡偏防守",
+          "text": "行业归属数据缺失较多，方向结果可能不完整"
+        },
+        {
+          "type": "directions",
+          "aggregation": "industry",
+          "as_of_date": "2026-12-15",
+          "limit": 3,
+          "count": 1,
+          "candidates_count": 2,
+          "unclassified_count": 12,
+          "items": [
+            {
+              "rank": 1,
+              "industry": "半导体",
+              "direction_score": 3.6,
+              "limit_up_count": 3,
+              "max_boards": 2,
+              "board_dist": {
+                "1": 2,
+                "2": 1,
+                "3": 0,
+                "4+": 0
+              },
+              "pct_chg_avg": 2.94,
+              "rank_pct": 2,
+              "net_inflow_yi": null,
+              "logic": "昨日 3 只涨停，1 只 2 连板，板块等权涨幅第二",
+              "members": [
+                {
+                  "code": "002371",
+                  "name": "北方华创",
+                  "boards": 2,
+                  "pct_chg": 10.0,
+                  "close": 412.3
+                }
+              ],
+              "trigger": "板块高开且龙头竞价不炸",
+              "invalidate": "龙头竞价跌 >3%"
+            }
+          ]
+        },
+        {
+          "type": "notice",
+          "code": "INDUSTRY_DEGRADED",
+          "level": "warn",
+          "text": "行业覆盖率 93.8%（4900/5223），低于 95%，方向可能不完整"
+        },
+        {
+          "type": "notice",
+          "code": "FEW_DIRECTIONS",
+          "level": "info",
+          "text": "今日仅 1 个行业形成梯队，未形成第二梯队"
+        },
+        {
+          "type": "disclaimer",
+          "text": "本内容为量化统计结果，不构成投资建议。"
+        }
+      ]
+    }
+  },
+  {
+    "id": 1020,
+    "kind": "premarket",
+    "trade_date": "2026-12-16",
+    "status": "published",
+    "version": 1,
+    "late": false,
+    "generated_at": "2026-12-16 07:50:09",
+    "published_at": "2026-12-16 08:00:01",
+    "read_at": "2026-12-16 08:12:30",
+    "error": null,
+    "notice_code": "EXTERNAL_DATA_ABSENT",
+    "degraded": [],
+    "text": "【盘前热点】2026-12-16\n今日关注方向：半导体。",
+    "payload": {
+      "schema_version": "1.2",
+      "kind": "premarket",
+      "trade_date": "2026-12-16",
+      "generated_at": "2026-12-16 07:50:09",
+      "data": {
+        "data_date": "2026-12-15",
+        "universe": 5223,
+        "scanned": 5219,
+        "aggregation": "industry",
+        "industry_coverage": {
+          "covered": 5222,
+          "total": 5223
+        },
+        "degraded": []
+      },
+      "sections": [
+        {
+          "type": "headline",
+          "title": "盘前热点",
+          "tone": "均衡",
+          "text": "昨日情绪分歧，连板高度 3 板，今日宜均衡"
+        },
+        {
+          "type": "directions",
+          "aggregation": "industry",
+          "as_of_date": "2026-12-15",
+          "limit": 3,
+          "count": 1,
+          "candidates_count": 1,
+          "unclassified_count": 0,
+          "items": [
+            {
+              "rank": 1,
+              "industry": "半导体",
+              "direction_score": 3.6,
+              "limit_up_count": 3,
+              "max_boards": 2,
+              "board_dist": {
+                "1": 2,
+                "2": 1,
+                "3": 0,
+                "4+": 0
+              },
+              "pct_chg_avg": 2.94,
+              "rank_pct": 2,
+              "net_inflow_yi": null,
+              "logic": "昨日 3 只涨停，1 只 2 连板",
+              "members": [
+                {
+                  "code": "002371",
+                  "name": "北方华创",
+                  "boards": 2,
+                  "pct_chg": 10.0,
+                  "close": 412.3
+                }
+              ],
+              "trigger": "板块高开且龙头竞价不炸",
+              "invalidate": "龙头竞价跌 >3%"
+            }
+          ]
+        },
+        {
+          "type": "events",
+          "title": "事件日历",
+          "text": "本区块为 1.2 新增类型，当前前端忽略未知类型"
+        },
+        {
+          "type": "notice",
+          "code": "EXTERNAL_DATA_ABSENT",
+          "level": "info",
+          "text": "隔夜外盘与早间公告未接入"
+        },
+        {
+          "type": "disclaimer",
+          "text": "本内容为量化统计结果，不构成投资建议。"
+        }
+      ]
+    }
+  },
+  {
+    "id": 1019,
+    "kind": "premarket",
+    "trade_date": "2026-12-15",
+    "status": "failed",
+    "version": 1,
+    "late": false,
+    "generated_at": "2026-12-15 07:50:05",
+    "published_at": null,
+    "read_at": null,
+    "error": "上游数据未就绪：last_scan_date=2026-12-12",
+    "notice_code": "DATA_NOT_READY",
+    "degraded": [
+      "signals"
+    ],
+    "text": "",
+    "payload": null
+  }
+]
