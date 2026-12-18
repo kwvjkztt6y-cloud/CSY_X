@@ -206,7 +206,214 @@ SIGNALS = {
                  "amount_yi": 18.4, "next_date": None},
     }],
 }
-PORTFOLIO = {"holds": 0, "watches": 0, "alerts": 0, "items": [], "caliber": "自测 mock 数据。", "as_of": "2026-12-17"}
+PORTFOLIO_RULES = [
+    {"type": "跌破 3 日线", "level": "warn", "action": "止盈/减仓", "caliber": "收盘价 < MA3"},
+    {"type": "振幅超 10%", "level": "warn", "action": "止盈/降波动", "caliber": "当日振幅 ≥ 10%（快照）"},
+    {"type": "跌破 21 日线", "level": "alert", "action": "止损", "caliber": "收盘价 < MA21"},
+    {"type": "跌破涨停日低点", "level": "alert", "action": "止损", "caliber": "收盘价 < 最近一次涨停日最低价"},
+]
+# 持仓 v2 mock（契约 v2.1 §5）：内存态，覆盖 多笔 / 单笔 / 自选 / 只填成本 / 无价 五种分支
+MOCK_TODAY = "2026-12-18"
+STOCK_NAMES = {
+    "600519": "贵州茅台", "000063": "中兴通讯", "300750": "宁德时代",
+    "603501": "韦尔股份", "002049": "紫光国微", "601689": "拓普集团",
+}
+PORTFOLIO_SEQ = {"item": 10, "lot": 100}
+PORTFOLIO_ITEMS = [
+    # 多笔：加权成本 1508.00，止盈已到价
+    {"id": 3, "code": "600519", "name": "贵州茅台", "note": "底仓",
+     "tp": 1512.0, "sl": 1400.0, "price": 1512.0, "pct_chg": 0.8, "live": True,
+     "ma3": 1494.2, "ma21": 1470.5, "limit_day": "2026-12-05", "limit_low": 1450.0,
+     "data_date": "2026-12-17", "amplitude": 2.1, "error": None,
+     "lots": [{"id": 11, "buy_date": "2026-11-02", "price": 1500.0, "shares": 60},
+              {"id": 12, "buy_date": "2026-12-01", "price": 1520.0, "shares": 40}],
+     "triggers": [{"type": "跌破 3 日线", "level": "warn", "action": "止盈/减仓",
+                   "detail": "现价 1512.00 < MA3 1494.20"}]},
+    # 单笔
+    {"id": 4, "code": "000063", "name": "中兴通讯", "note": "低吸",
+     "tp": 30.0, "sl": 26.5, "price": 27.51, "pct_chg": -0.53, "live": True,
+     "ma3": 27.8, "ma21": 27.2, "limit_day": None, "limit_low": None,
+     "data_date": "2026-12-17", "amplitude": 1.4, "error": None,
+     "lots": [{"id": 13, "buy_date": "2026-12-10", "price": 26.0, "shares": 5000}],
+     "triggers": []},
+    # 只填成本（无股数）：pnl_amount / position_value 为 null
+    {"id": 5, "code": "603501", "name": "韦尔股份", "note": "",
+     "tp": None, "sl": None, "price": 128.6, "pct_chg": 10.0, "live": True,
+     "ma3": 122.0, "ma21": 118.4, "limit_day": "2026-12-17", "limit_low": 121.8,
+     "data_date": "2026-12-17", "amplitude": 9.2, "error": None,
+     "lots": [{"id": 14, "buy_date": None, "price": 120.0, "shares": None}],
+     "triggers": []},
+    # 自选（无 lot）
+    {"id": 6, "code": "300750", "name": "宁德时代", "note": "观察",
+     "tp": None, "sl": None, "price": 245.6, "pct_chg": -1.2, "live": True,
+     "ma3": 248.0, "ma21": 240.1, "limit_day": None, "limit_low": None,
+     "data_date": "2026-12-17", "amplitude": 2.6, "error": None,
+     "lots": [], "triggers": []},
+    # 无快照无日线：price/pnl 全 null
+    {"id": 7, "code": "002049", "name": "紫光国微", "note": "",
+     "tp": None, "sl": None, "price": None, "pct_chg": None, "live": False,
+     "ma3": None, "ma21": None, "limit_day": None, "limit_low": None,
+     "data_date": None, "amplitude": None, "error": "无快照与日线数据",
+     "lots": [{"id": 15, "buy_date": "2026-11-20", "price": 95.0, "shares": 200}],
+     "triggers": []},
+]
+
+
+class PortfolioError(Exception):
+    def __init__(self, status, code, detail, field=None):
+        self.status, self.code, self.detail, self.field = status, code, detail, field
+
+
+def _pnum(v, field, allow_empty=True):
+    """成本价：>0、≤2 位小数（契约 §5.6 INVALID_COST）。"""
+    if v is None or v == "":
+        if allow_empty:
+            return None
+        raise PortfolioError(400, "INVALID_COST", "成本价需大于 0，最多 2 位小数", field)
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        raise PortfolioError(400, "INVALID_COST", "成本价需大于 0，最多 2 位小数", field)
+    if n <= 0:
+        raise PortfolioError(400, "INVALID_COST", "成本价需大于 0，最多 2 位小数", field)
+    if abs(n * 100 - round(n * 100)) > 1e-6:
+        raise PortfolioError(400, "INVALID_COST", "成本价需大于 0，最多 2 位小数", field)
+    return round(n, 2)
+
+
+def _pshares(v, field="shares"):
+    if v is None or v == "":
+        return None
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        raise PortfolioError(400, "INVALID_SHARES", "股数需为正整数", field)
+    if n <= 0 or abs(n - round(n)) > 1e-9:
+        raise PortfolioError(400, "INVALID_SHARES", "股数需为正整数", field)
+    return int(round(n))
+
+
+def _pdate(v, field="buy_date"):
+    if v is None or v == "":
+        return None
+    s = str(v)
+    try:
+        d = datetime.strptime(s, "%Y-%m-%d").date()
+    except ValueError:
+        raise PortfolioError(400, "INVALID_DATE", "买入日期不合法，且不能晚于今天", field)
+    if d > datetime.strptime(MOCK_TODAY, "%Y-%m-%d").date():
+        raise PortfolioError(400, "INVALID_DATE", "买入日期不合法，且不能晚于今天", field)
+    return s
+
+
+def _pnote(v):
+    if v is None or v == "":
+        return None
+    s = str(v).strip()
+    if len(s) > 50:
+        raise PortfolioError(400, "INVALID_NOTE", "备注最多 50 字", "note")
+    return s
+
+
+def _derive(x):
+    """按契约 §7.2–7.7 汇总一只标的。"""
+    lots = x.get("lots") or []
+    paired = [l for l in lots if (l.get("price") or 0) > 0 and (l.get("shares") or 0) > 0]
+    priced = [l for l in lots if (l.get("price") or 0) > 0]
+    shares_total = sum(l["shares"] for l in lots if (l.get("shares") or 0) > 0) or None
+    shares_paired = sum(l["shares"] for l in paired) or None
+    cost_basis = round(sum(l["price"] * l["shares"] for l in paired), 2) if paired else None
+    if paired:
+        avg_cost = round(cost_basis / shares_paired, 2)
+    elif len(priced) == 1 and shares_total is None:
+        avg_cost = round(priced[0]["price"], 2)
+    else:
+        avg_cost = None
+    price = x.get("price")
+    position_value = round(price * shares_total, 2) if (price and shares_total) else None
+    pnl_amount = round(price * shares_paired - cost_basis, 2) if (price and paired) else None
+    pnl_pct = round((price / avg_cost - 1) * 100, 2) if (price and avg_cost) else None
+    pnl_partial = bool(shares_paired is not None and shares_total is not None
+                       and shares_paired < shares_total)
+    dates = [l["buy_date"] for l in lots if l.get("buy_date")]
+    first_buy_date = min(dates) if dates else None
+    hold_days = ((datetime.strptime(MOCK_TODAY, "%Y-%m-%d").date()
+                  - datetime.strptime(first_buy_date, "%Y-%m-%d").date()).days
+                 if first_buy_date else None)
+    kind = "hold" if lots else "watch"
+    hit_tp = bool(kind == "hold" and price and x.get("tp") and price >= x["tp"])
+    hit_sl = bool(kind == "hold" and price and x.get("sl") and price <= x["sl"])
+    return {
+        "id": x["id"], "code": x["code"], "name": x["name"], "kind": kind,
+        "note": x.get("note") or None,
+        "cost": avg_cost, "avg_cost": avg_cost,
+        "shares": shares_total, "cost_basis": cost_basis,
+        "position_value": position_value, "pnl_amount": pnl_amount, "pnl_pct": pnl_pct,
+        "pnl_partial": pnl_partial, "weight_pct": None,
+        "lot_count": len(lots), "first_buy_date": first_buy_date, "hold_days": hold_days,
+        "hold_days_partial": any(not l.get("buy_date") for l in lots),
+        "take_profit_price": x.get("tp"), "stop_loss_price": x.get("sl"),
+        "hit_take_profit": hit_tp, "hit_stop_loss": hit_sl,
+        "target_state": ("stop_loss" if hit_sl else ("take_profit" if hit_tp else None)),
+        "price": price,
+        "price_source": ("snapshot" if price else None),
+        "price_time": ("%s 14:52:00" % MOCK_TODAY) if price else None,
+        "data_date": x.get("data_date"), "pct_chg": x.get("pct_chg"),
+        "amplitude": x.get("amplitude"), "live": bool(x.get("live")),
+        "ma3": x.get("ma3"), "ma21": x.get("ma21"),
+        "limit_day": x.get("limit_day"), "limit_low": x.get("limit_low"),
+        "triggers": x.get("triggers") or [], "lots": [
+            {"id": l["id"], "buy_date": l.get("buy_date"), "price": l.get("price"),
+             "shares": l.get("shares"), "created_at": "2026-12-01 10:00:00",
+             "updated_at": "2026-12-01 10:00:00"} for l in sorted(lots, key=lambda a: a["id"])
+        ],
+        "error": x.get("error"),
+    }
+
+
+def _totals(items):
+    mvs = [i["position_value"] for i in items if i["position_value"]]
+    mv = round(sum(mvs), 2)
+    cbs = [i["cost_basis"] for i in items if i["cost_basis"]]
+    cb = round(sum(cbs), 2) if cbs else None
+    pnls = [i["pnl_amount"] for i in items if i["pnl_amount"] is not None]
+    pnl = round(sum(pnls), 2) if pnls else None
+    return {
+        "market_value": mv or None, "cost_basis": cb, "pnl_amount": pnl,
+        "pnl_pct": round(pnl / cb * 100, 2) if (pnl is not None and cb) else None,
+        "weight_basis": "market_value", "covered_items": len(mvs),
+    }
+
+
+def _portfolio_response():
+    items = [_derive(x) for x in PORTFOLIO_ITEMS]
+    t = _totals(items)
+    for it in items:
+        it["weight_pct"] = (round(it["position_value"] / t["market_value"] * 100, 2)
+                            if (it["position_value"] and t["market_value"]) else None)
+    items.sort(key=lambda i: (-len(i["triggers"]), i["code"]))
+    return {
+        "items": items,
+        "alerts": sum(len(i["triggers"]) for i in items),
+        "holds": sum(1 for i in items if i["kind"] == "hold"),
+        "watches": sum(1 for i in items if i["kind"] == "watch"),
+        "portfolio_total": t,
+        "price_times": {"snapshot": "%s 14:52:00" % MOCK_TODAY, "daily": "2026-12-17"},
+        "rules": PORTFOLIO_RULES, "as_of": "2026-12-17",
+        "caliber": "自测 mock：多笔买入按股数加权计算成本价；仓位占比分母为组合总市值；"
+                   "止盈止损为标的级，只做标记不发委托。",
+    }
+
+
+def _find_item(pid):
+    return next((x for x in PORTFOLIO_ITEMS if str(x["id"]) == str(pid)), None)
+
+
+def _payload(pid):
+    resp = _portfolio_response()
+    item = next(i for i in resp["items"] if str(i["id"]) == str(pid))
+    return {"ok": True, "item": item, "totals": resp["portfolio_total"]}
+
 SCHEDULE = {"installed": False, "in_app": {"enabled": False}, "log": "dev mock", "plist": "dev mock"}
 
 
@@ -323,6 +530,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "config": CONFIG, "scheduler": SCHEDULER})
             return
 
+        if path == "/api/portfolio":
+            self.send_json(_portfolio_response())
+            return
+
         stubs = {
             "/api/status": STATUS,
             "/api/conditions": CONDITIONS,
@@ -332,7 +543,6 @@ class Handler(BaseHTTPRequestHandler):
             "/api/market/boards": MARKET_BOARDS,
             "/api/market/fundflow": FUNDFLOW,
             "/api/signals": SIGNALS,
-            "/api/portfolio": PORTFOLIO,
             "/api/schedule": SCHEDULE,
             "/api/industries": {"industries": []},
         }
@@ -360,6 +570,14 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         body = self.read_body()
+
+        m = re.match(r"^/api/portfolio/(\d+)/lots$", path)
+        if m:
+            self.portfolio_add_lot(int(m.group(1)), body)
+            return
+        if path == "/api/portfolio":
+            self.portfolio_create(body)
+            return
 
         m = re.match(r"^/api/push/messages/([^/]+)/read$", path)
         if m:
@@ -419,6 +637,201 @@ class Handler(BaseHTTPRequestHandler):
                     CONFIG[k] = v
             SCHEDULER["config"] = CONFIG
             self.send_json({"ok": True, "config": CONFIG, "scheduler": SCHEDULER})
+            return
+        self.fail(404, "mock 未提供该接口：" + path, "NOT_FOUND")
+
+    # ---------- 持仓 v2（契约 v2.1 §5 / §14） ----------
+    def portfolio_create(self, body):
+        code = str(body.get("code") or "").strip()
+        if not re.fullmatch(r"\d{6}", code):
+            self.fail(400, "请输入 6 位股票代码", "INVALID_CODE")
+            return
+        if code not in STOCK_NAMES:
+            self.fail(400, "股票池中没有该代码，请先刷新行情", "STOCK_NOT_FOUND")
+            return
+        if any(x["code"] == code for x in PORTFOLIO_ITEMS):
+            self.fail(409, "该股票已在列表中，请点该行「编辑」修改", "PORTFOLIO_EXISTS")
+            return
+        try:
+            cost = _pnum(body.get("cost"), "cost")
+            shares = _pshares(body.get("shares"))
+            note = _pnote(body.get("note"))
+            buy_date = _pdate(body.get("buy_date"))
+            tp = _pnum(body.get("take_profit_price"), "take_profit_price")
+            sl = _pnum(body.get("stop_loss_price"), "stop_loss_price")
+            if tp is not None and sl is not None and tp <= sl:
+                raise PortfolioError(400, "INVALID_TARGET", "止盈价需大于止损价", "take_profit_price")
+        except PortfolioError as e:
+            self.fail(e.status, e.detail, e.code)
+            return
+        PORTFOLIO_SEQ["item"] += 1
+        pid = PORTFOLIO_SEQ["item"]
+        lots = []
+        if cost is not None or shares is not None:
+            PORTFOLIO_SEQ["lot"] += 1
+            lots.append({"id": PORTFOLIO_SEQ["lot"], "buy_date": buy_date,
+                         "price": cost, "shares": shares})
+        PORTFOLIO_ITEMS.append({
+            "id": pid, "code": code, "name": STOCK_NAMES[code], "note": note or "",
+            "tp": tp, "sl": sl, "price": None, "pct_chg": None, "live": False,
+            "ma3": None, "ma21": None, "limit_day": None, "limit_low": None,
+            "data_date": None, "amplitude": None, "error": None,
+            "lots": lots, "triggers": [],
+        })
+        self.send_json(_payload(pid), 201)
+
+    def portfolio_patch(self, pid, body):
+        allowed = {"note", "take_profit_price", "stop_loss_price", "cost", "shares", "buy_date", "id"}
+        unknown = [k for k in body if k not in allowed]
+        if unknown:
+            self.fail(400, "不支持的字段：" + unknown[0], "UNKNOWN_FIELD")
+            return
+        if not any(k in body for k in allowed - {"id"}):
+            self.fail(400, "没有需要保存的字段", "EMPTY_PATCH")
+            return
+        x = _find_item(pid)
+        if not x:
+            self.fail(404, "条目不存在，可能已被移除", "PORTFOLIO_NOT_FOUND")
+            return
+        lots = x["lots"]
+        touch_lot = any(k in body for k in ("cost", "shares", "buy_date"))
+        if touch_lot and len(lots) >= 2:
+            self.fail(409, "该股票有多笔买入，请展开明细逐笔修改", "PORTFOLIO_MULTI_LOT")
+            return
+        try:
+            note = _pnote(body.get("note")) if "note" in body else x.get("note")
+            tp = _pnum(body.get("take_profit_price"), "take_profit_price") \
+                if "take_profit_price" in body else x.get("tp")
+            sl = _pnum(body.get("stop_loss_price"), "stop_loss_price") \
+                if "stop_loss_price" in body else x.get("sl")
+            if tp is not None and sl is not None and tp <= sl:
+                raise PortfolioError(400, "INVALID_TARGET", "止盈价需大于止损价", "take_profit_price")
+            new_lot = None
+            drop_lot = False
+            if touch_lot:
+                if not lots:
+                    cost = _pnum(body.get("cost"), "cost") if "cost" in body else None
+                    shares = _pshares(body.get("shares")) if "shares" in body else None
+                    buy_date = _pdate(body.get("buy_date")) if "buy_date" in body else None
+                    if cost is not None or shares is not None:
+                        new_lot = {"buy_date": buy_date, "price": cost, "shares": shares}
+                else:
+                    lot = lots[0]
+                    price = _pnum(body.get("cost"), "cost") if "cost" in body else lot.get("price")
+                    shares = _pshares(body.get("shares")) if "shares" in body else lot.get("shares")
+                    buy_date = _pdate(body.get("buy_date")) if "buy_date" in body else lot.get("buy_date")
+                    if price is None and shares is None:
+                        drop_lot = True
+                    else:
+                        new_lot = {"buy_date": buy_date, "price": price, "shares": shares,
+                                   "id": lot["id"]}
+        except PortfolioError as e:
+            self.fail(e.status, e.detail, e.code)
+            return
+        # 校验全部通过后才落库，避免半截数据
+        x["note"] = note or ""
+        x["tp"] = tp
+        x["sl"] = sl
+        if drop_lot:
+            lots.pop(0)
+        elif new_lot is not None:
+            if "id" in new_lot:
+                lots[0].update(new_lot)
+            else:
+                PORTFOLIO_SEQ["lot"] += 1
+                new_lot["id"] = PORTFOLIO_SEQ["lot"]
+                lots.append(new_lot)
+        self.send_json(_payload(pid))
+
+    def portfolio_add_lot(self, pid, body):
+        x = _find_item(pid)
+        if not x:
+            self.fail(404, "条目不存在，可能已被移除", "PORTFOLIO_NOT_FOUND")
+            return
+        try:
+            price = _pnum(body.get("price"), "price") if "price" in body else None
+            shares = _pshares(body.get("shares")) if "shares" in body else None
+            buy_date = _pdate(body.get("buy_date")) if "buy_date" in body else None
+        except PortfolioError as e:
+            self.fail(e.status, e.detail, e.code)
+            return
+        if price is None and shares is None:
+            self.fail(400, "每笔至少填写成本价或股数", "LOT_EMPTY")
+            return
+        PORTFOLIO_SEQ["lot"] += 1
+        x["lots"].append({"id": PORTFOLIO_SEQ["lot"], "buy_date": buy_date,
+                          "price": price, "shares": shares})
+        self.send_json(_payload(pid), 201)
+
+    def portfolio_patch_lot(self, pid, lot_id, body):
+        x = _find_item(pid)
+        if not x:
+            self.fail(404, "条目不存在，可能已被移除", "PORTFOLIO_NOT_FOUND")
+            return
+        lot = next((l for l in x["lots"] if l["id"] == lot_id), None)
+        if not lot:
+            self.fail(404, "该笔买入记录不存在", "LOT_NOT_FOUND")
+            return
+        try:
+            price = _pnum(body.get("price"), "price") if "price" in body else lot.get("price")
+            shares = _pshares(body.get("shares")) if "shares" in body else lot.get("shares")
+            buy_date = _pdate(body.get("buy_date")) if "buy_date" in body else lot.get("buy_date")
+        except PortfolioError as e:
+            self.fail(e.status, e.detail, e.code)
+            return
+        if price is None and shares is None:
+            self.fail(400, "每笔至少填写成本价或股数", "LOT_EMPTY")
+            return
+        lot.update({"price": price, "shares": shares, "buy_date": buy_date})
+        self.send_json(_payload(pid))
+
+    def portfolio_delete_lot(self, pid, lot_id):
+        x = _find_item(pid)
+        if not x:
+            self.fail(404, "条目不存在，可能已被移除", "PORTFOLIO_NOT_FOUND")
+            return
+        idx = next((i for i, l in enumerate(x["lots"]) if l["id"] == lot_id), None)
+        if idx is None:
+            self.fail(404, "该笔买入记录不存在", "LOT_NOT_FOUND")
+            return
+        x["lots"].pop(idx)
+        data = _payload(pid)
+        data["deleted"] = 1
+        self.send_json(data)
+
+    def portfolio_delete(self, pid):
+        x = _find_item(pid)
+        if not x:
+            self.fail(404, "条目不存在，可能已被移除", "PORTFOLIO_NOT_FOUND")
+            return
+        n = len(x["lots"])
+        PORTFOLIO_ITEMS.remove(x)
+        self.send_json({"ok": True, "deleted_lots": n})
+
+    def do_PATCH(self):
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        body = self.read_body()
+        m = re.match(r"^/api/portfolio/(\d+)/lots/(\d+)$", path)
+        if m:
+            self.portfolio_patch_lot(int(m.group(1)), int(m.group(2)), body)
+            return
+        m = re.match(r"^/api/portfolio/(\d+)$", path)
+        if m:
+            self.portfolio_patch(int(m.group(1)), body)
+            return
+        self.fail(404, "mock 未提供该接口：" + path, "NOT_FOUND")
+
+    def do_DELETE(self):
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        m = re.match(r"^/api/portfolio/(\d+)/lots/(\d+)$", path)
+        if m:
+            self.portfolio_delete_lot(int(m.group(1)), int(m.group(2)))
+            return
+        m = re.match(r"^/api/portfolio/(\d+)$", path)
+        if m:
+            self.portfolio_delete(int(m.group(1)))
             return
         self.fail(404, "mock 未提供该接口：" + path, "NOT_FOUND")
 
