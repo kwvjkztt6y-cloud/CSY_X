@@ -54,7 +54,7 @@ const QUOTE_SESSION_LABEL = { midday: "盘中", close: "收盘", prev_close: "�
 const QUOTE_REASON_TEXT = {
   MIDDAY_INCOMPLETE: "当日盘中快照覆盖率不足 95%，页面不切换盘中数据",
   MIDDAY_MISSING: "当日无盘中快照（任务未运行或失败），页面不切换盘中数据",
-  POOL_MISSING: "盘中快照可用，但涨停池缺失，涨跌停家数按「暂缺」展示",
+  POOL_MISSING: "当前盘中涨停池缺失，实时行情区涨跌停家数按「暂缺」展示（已发布推送仍按生成时快照，不受影响）",
   INDEX_MISSING: "指数数据缺失，指数区按「暂缺」展示",
   NO_TRADING_DAY: "今日非交易日，行情沿用上一交易日收盘",
 };
@@ -125,9 +125,19 @@ function renderTimeBar() {
   el.title = `行情口径 ${QUOTE_SESSION_LABEL[q.session]}（as_of ${q.as_of || "-"}，source ${q.source}，`
     + `coverage ${q.coverage === null ? "缺失" : q.coverage + "%"}）｜ 日线最后交易日 ${daily || "-"}`;
 }
+function quoteBannerRelevant() {
+  // 降级横幅只对受行情快照影响的页面有意义；持仓/选股/个股等页面不显示，避免误以为自己的数据也降级
+  const tab = document.querySelector(".tab.active");
+  const name = tab ? tab.dataset.tab : "";
+  return name === "today" || name === "premarket" || name === "push";
+}
 function renderQuoteBanner() {
   const el = $("#quoteBanner");
   if (!el) return;
+  if (!quoteBannerRelevant()) {
+    el.classList.add("hidden");
+    return;
+  }
   const q = state.quote;
   if (!q || (!q.degraded && !q.reason)) {
     el.classList.add("hidden");
@@ -360,6 +370,19 @@ function pollRefresh() {
 /* ================= 页签 ================= */
 const tabScrollTops = new Map();
 let activeTabName = "";
+function syncStickyOffsets() {
+  // 顶栏在窄屏会换行变高，页签 sticky 偏移必须跟随真实高度，否则页签会被顶栏盖住
+  const tb = document.querySelector(".topbar");
+  if (!tb) return;
+  const h = Math.round(tb.getBoundingClientRect().height);
+  if (h > 0) document.documentElement.style.setProperty("--topbar-h", h + "px");
+}
+window.addEventListener("resize", syncStickyOffsets);
+window.addEventListener("load", syncStickyOffsets);
+if (window.ResizeObserver) {
+  const tb = document.querySelector(".topbar");
+  if (tb) new ResizeObserver(syncStickyOffsets).observe(tb);
+}
 function restoreTabScroll(name, y) {
   let tries = 0;
   const apply = () => {
@@ -381,6 +404,8 @@ function activateTab(name) {
   const page = $("#tab-" + name);
   if (page) page.classList.add("active");
   activeTabName = name;
+  syncStickyOffsets();
+  renderQuoteBanner();
   if (changed) {
     const y = tabScrollTops.get(name) || 0;
     restoreTabScroll(name, y);
@@ -1736,9 +1761,12 @@ const PUSH_API = {
   outcomesList: { method: "GET", path: q => `/api/push/outcomes${q ? "?" + q : ""}` },
 };
 const PUSH_KIND_LABEL = { premarket: "盘前", postmarket: "盘后", midday: "盘中资讯" };
+const PUSH_SLOT_TIME = { premarket: "07:50", midday: "11:32", postmarket: "16:10" };
+function pushKindClass(kind) {
+  return kind === "premarket" ? "kind-pre" : (kind === "midday" ? "kind-mid" : "kind-post");
+}
 function pushKindTag(kind) {
-  const cls = kind === "premarket" ? "warn" : (kind === "midday" ? "s3" : "s2");
-  return `<span class="tag ${cls}">${escHtml(PUSH_KIND_LABEL[kind] || "推送")}</span>`;
+  return `<span class="tag ${pushKindClass(kind)}">${escHtml(PUSH_KIND_LABEL[kind] || "推送")}</span>`;
 }
 const PUSH_STATUS_LABEL = { draft: "草稿", published: "已发布", failed: "失败" };
 const pushState = {
@@ -1881,8 +1909,13 @@ function renderPushOutcomeStats() {
   const settled = buckets.reduce((n, b) => n + (Number(b.samples) || 0), 0);
   if (!buckets.length || settled === 0) {
     const scope = o.window ? `近 ${o.window} 个交易日` : "全部样本";
-    const pending = Number(o.pending);
-    const pendingText = Number.isFinite(pending) && pending > 0 ? `；待结算 ${pending} 笔` : "";
+    const pending = o.pending;
+    let pendingText = "";
+    if (pending && typeof pending === "object") {
+      const pa = Number(pending.A) || 0;
+      const pb = Number(pending.B) || 0;
+      if (pa + pb > 0) pendingText = `；待结算 A ${pa} 笔 / B ${pb} 笔`;
+    }
     box.innerHTML = `<div class="empty push-outcome-empty">${escHtml(scope)}暂无已结算样本（T+1 开盘进场、持有期满结算）${escHtml(pendingText)}</div>`;
     return;
   }
@@ -1902,13 +1935,21 @@ function renderPushOutcomeStats() {
     </div>`;
   }).join("");
 }
-async function loadPendingOutcomeCount() {
-  const total = status => pushCall(PUSH_API.outcomesList, { param: `status=${status}&page_size=1` })
-    .then(d => Number(d.total) || 0).catch(() => 0);
+async function outcomeTotal(status, bucket) {
+  const qs = new URLSearchParams({ status, bucket, page: "1", page_size: "1" });
   try {
-    const [filled, pending] = await Promise.all([total("filled"), total("pending")]);
-    return filled + pending;
+    const d = await pushCall(PUSH_API.outcomesList, { param: qs.toString() });
+    return Number(d.total) || 0;
   } catch (e) { return null; }
+}
+async function loadPendingOutcomeCount() {
+  // 待结算只统计 A/B 档；方向样本不混入。filled（已进场待平仓）与 pending（待回填）都算未结算
+  const [af, ap, bf, bp] = await Promise.all([
+    outcomeTotal("filled", "a"), outcomeTotal("pending", "a"),
+    outcomeTotal("filled", "b"), outcomeTotal("pending", "b"),
+  ]);
+  if ([af, ap, bf, bp].some(v => v === null)) return null;
+  return { A: af + ap, B: bf + bp };
 }
 async function loadPushOutcomeSummary() {
   const box = $("#pushOutcomeStats");
@@ -2015,12 +2056,12 @@ function renderPushList() {
       <div class="pi-top">
         ${pushKindTag(m.kind)}
         ${pushStatusTag(m.status)}
-        ${m.late ? '<span class="tag">补发</span>' : ""}
+        ${m.late ? '<span class="tag late-tag" title="原定时间未生成，事后补发">补发</span>' : ""}
+        ${m.unread ? '<span class="tag unread-tag">未读</span>' : ""}
         <span class="pi-title">${escHtml(m.title)}</span>
-        ${m.unread ? '<i class="pi-dot" title="未读"></i>' : ""}
       </div>
       <div class="pi-summary">${escHtml(m.summary || "无摘要")}</div>
-      <div class="pi-meta">${escHtml(m.trade_date || "—")}${m.generated_at ? " · 生成 " + escHtml(m.generated_at) : ""}</div>
+      <div class="pi-meta">${escHtml(m.trade_date || "—")} ｜ ${escHtml(PUSH_KIND_LABEL[m.kind] || "推送")}${PUSH_SLOT_TIME[m.kind] ? " " + PUSH_SLOT_TIME[m.kind] : ""}</div>
     </button>`).join("");
 }
 async function loadPushMessages(opts = {}) {
@@ -2049,7 +2090,8 @@ async function loadPush() {
   await loadPushUnread();
   await loadPushOutcomeSummary();
   if (!pushState.selId && pushState.list.length) {
-    await selectPushMessage(pushState.list[0].id, { markRead: false });
+    await selectPushMessage(pushState.list[0].id, { markRead: false, autoScroll: false });
+    scheduleAutoRead(pushState.list[0].id);
   }
 }
 async function markPushRead(id) {
@@ -2085,6 +2127,42 @@ async function markAllPushRead() {
     toast(`已全部标记为已读${r.updated ? `（${r.updated} 条）` : ""}`);
   } catch (e) { toast("操作失败：" + e.message, true); }
 }
+let autoReadTimer = null;
+let pushListScrollTop = 0;
+function scheduleAutoRead(id) {
+  // 自动展示的最新一条，停留约 2 秒后自动标为已读；用户已切走则放弃
+  if (autoReadTimer) clearTimeout(autoReadTimer);
+  const target = String(id);
+  autoReadTimer = setTimeout(() => {
+    const tab = document.querySelector(".tab.active");
+    if (!tab || tab.dataset.tab !== "push") return;
+    if (String(pushState.selId) !== target) return;
+    markPushRead(id);
+  }, 1800);
+}
+function pushStickyOffset() {
+  const tb = document.querySelector(".topbar");
+  const tabs = document.querySelector(".tabs");
+  return (tb ? tb.getBoundingClientRect().height : 0)
+    + (tabs ? tabs.getBoundingClientRect().height : 0) + 8;
+}
+function focusPushDetail() {
+  // 窄屏列表在上、详情在下：点消息后把详情滚到顶栏下方，避免再手动滚约 835px
+  if (!window.matchMedia("(max-width:760px)").matches) return;
+  const detail = $("#pushDetail");
+  if (!detail) return;
+  const listPanel = $(".push-list-panel");
+  if (listPanel) pushListScrollTop = listPanel.scrollTop;
+  const y = window.scrollY + detail.getBoundingClientRect().top - pushStickyOffset();
+  window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+}
+function backToPushList() {
+  const listPanel = $(".push-list-panel");
+  if (!listPanel) return;
+  const y = window.scrollY + listPanel.getBoundingClientRect().top - pushStickyOffset() + 8;
+  window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+  listPanel.scrollTop = pushListScrollTop;
+}
 async function selectPushMessage(id, opts = {}) {
   if (id === null || id === undefined || id === "") return;
   const auto = opts.markRead === false;
@@ -2096,6 +2174,7 @@ async function selectPushMessage(id, opts = {}) {
     await ensurePushStrategies();
     renderPushDetail(cached);
     if (!auto) markPushRead(id);
+    if (opts.autoScroll !== false) focusPushDetail();
     return;
   }
   box.innerHTML = `<div class="empty">加载中…</div>`;
@@ -2107,6 +2186,7 @@ async function selectPushMessage(id, opts = {}) {
     await ensurePushStrategies();
     renderPushDetail(msg);
     if (!auto) markPushRead(msg.id);
+    if (opts.autoScroll !== false) focusPushDetail();
   } catch (e) {
     box.innerHTML = `<div class="empty push-error">推送详情加载失败：${escHtml(e.message)}</div>`;
   }
@@ -2147,24 +2227,26 @@ function openPushMessage(id) {
   if (id) { selectPushMessage(id); return; }
 }
 
-function pushDetailMetaText(p, msg) {
-  const bits = [];
-  if (p.trade_date || msg.trade_date) bits.push("交易日 " + (p.trade_date || msg.trade_date));
-  if (msg.generated_at || p.generated_at) bits.push("生成 " + (msg.generated_at || p.generated_at));
-  if (msg.published_at) bits.push("发布 " + msg.published_at);
-  if (msg.version !== undefined && msg.version !== null) bits.push("版本 " + msg.version);
+function pushDetailMeta(p, msg) {
+  // 可见只保留 4 个阅读相关字段；其余技术字段收进折叠区，不再挤占首屏
   const d = p.data || {};
-  if (d.data_date) bits.push("数据截止 " + d.data_date);
+  const visible = [];
+  if (p.trade_date || msg.trade_date) visible.push("交易日 " + (p.trade_date || msg.trade_date));
+  if (msg.published_at) visible.push("发布 " + msg.published_at);
   const mq = normalizeQuote(d.quote);
-  if (mq) bits.push(`行情 ${quoteTimeFull(mq)}（${QUOTE_SESSION_LABEL[mq.session]}）`);
-  if (d.daily_date) bits.push("日线 " + d.daily_date);
-  if (String(d.scan_at ?? "").trim()) bits.push("扫描时间 " + String(d.scan_at).trim());
-  if (d.scanned) bits.push(`扫描 ${d.scanned}${d.universe ? "/" + d.universe : ""} 只`);
+  if (mq) visible.push(`行情 ${quoteTimeFull(mq)}（${QUOTE_SESSION_LABEL[mq.session]}）`);
+  if (d.daily_date) visible.push("日线 " + d.daily_date);
+  const tech = [];
+  if (msg.generated_at || p.generated_at) tech.push("生成 " + (msg.generated_at || p.generated_at));
+  if (d.data_date) tech.push("数据截止 " + d.data_date);
+  if (String(d.scan_at ?? "").trim()) tech.push("扫描时间 " + String(d.scan_at).trim());
+  if (d.scanned) tech.push(`扫描 ${d.scanned}${d.universe ? "/" + d.universe : ""} 只`);
   if (d.industry_coverage && d.industry_coverage.total) {
-    bits.push(`行业覆盖 ${d.industry_coverage.covered ?? "—"}/${d.industry_coverage.total}`);
+    tech.push(`行业覆盖 ${d.industry_coverage.covered ?? "—"}/${d.industry_coverage.total}`);
   }
-  if (p.schema_version !== undefined) bits.push("schema " + p.schema_version);
-  return bits.map(escHtml).join(" ｜ ");
+  if (msg.version !== undefined && msg.version !== null) tech.push("版本 " + msg.version);
+  if (p.schema_version !== undefined) tech.push("内容格式 " + p.schema_version);
+  return { visible: visible.map(escHtml).join(" ｜ "), tech: tech.map(escHtml).join(" ｜ ") };
 }
 function pushToneClass(tone) {
   const t = String(tone || "");
@@ -2470,15 +2552,18 @@ function renderPushDetail(msg) {
   const hasCopy = !!msg.text || sections.length > 0;
   const readBtn = !canRead ? ""
     : `<button class="btn tiny ghost" id="btnPushMarkRead" data-push-act="mark-read" ${msg.unread ? "" : "disabled"}>${msg.unread ? "标为已读" : "已读"}</button>`;
+  const meta = pushDetailMeta(p, msg);
   const head = `<div class="push-detail-head">
       <div>
         <div class="pd-title">${pushKindTag(kind)}
           ${pushStatusTag(status)}
-          ${msg.late ? '<span class="tag">补发</span>' : ""}
+          ${msg.late ? '<span class="tag late-tag" title="原定时间未生成，事后补发">补发</span>' : ""}
           ${escHtml(p.trade_date || msg.trade_date || "")} ${escHtml((headHtml && headHtml.title) || msg.title)}</div>
-        <div class="pd-meta muted small">${pushDetailMetaText(p, msg)}</div>
+        <div class="pd-meta muted small">${meta.visible}</div>
+        ${meta.tech ? `<details class="push-tech"><summary>技术信息</summary><div>${meta.tech}</div></details>` : ""}
       </div>
       <div class="row-actions">
+        <button class="btn tiny ghost push-back-list" data-push-act="back-list">← 返回列表</button>
         <button class="btn tiny" data-push-act="copy" ${hasCopy ? "" : "disabled"}>复制纯文本</button>
         ${readBtn}
       </div>
@@ -2564,8 +2649,9 @@ function renderMiddayCard(msg) {
   return `<div class="push-card summary midday">
     <div class="pc-head">
       ${pushKindTag("midday")}
+      <span class="muted small">11:32</span>
       ${pushStatusTag(msg.status)}
-      ${msg.late ? '<span class="tag">补发</span>' : ""}
+      ${msg.late ? '<span class="tag late-tag" title="原定时间未生成，事后补发">补发</span>' : ""}
       <b>${escHtml(p.trade_date || msg.trade_date || "")} ${escHtml(h.title || msg.title || "")}</b>
       ${msg.unread ? '<span class="tag warn">未读</span>' : ""}
       <span class="pc-actions">${msg.id ? `<button class="btn tiny ghost" data-push-open="${escHtml(msg.id)}">查看全文</button>` : ""}</span>
@@ -2596,9 +2682,10 @@ function renderPushCard(msg) {
   if (msg.unread) stats.push(`<b class="warn">未读</b>`);
   return `<div class="push-card summary">
     <div class="pc-head">
-      <span class="tag ${kind === "premarket" ? "warn" : "s2"}">${PUSH_KIND_LABEL[kind] || "推送"}</span>
+      ${pushKindTag(kind)}
+      <span class="muted small">${escHtml(PUSH_SLOT_TIME[kind] || "")}</span>
       ${pushStatusTag(msg.status)}
-      ${msg.late ? '<span class="tag">补发</span>' : ""}
+      ${msg.late ? '<span class="tag late-tag" title="原定时间未生成，事后补发">补发</span>' : ""}
       <b>${escHtml(p.trade_date || msg.trade_date || "")} ${escHtml(h.title || msg.title || "")}</b>
       ${h.tone ? `<span class="tag ${pushToneClass(h.tone)}">${escHtml(h.tone)}</span>` : ""}
       <span class="pc-actions">${msg.id
@@ -2621,19 +2708,23 @@ function renderTodayConclusion() {
   const pre = pushState.latest.premarket;
   let msg = null;
   let relation = "";
+  // 先取当天的（盘后 > 盘中 > 盘前），当天都没有才回退到最近一次；07:50 不再被昨日盘后抢占
   if (isPublished(pm) && pushMsgDay(pm) === today) {
     msg = pm; relation = "today";
   } else if (isPublished(md) && pushMsgDay(md) === today) {
     msg = md; relation = "today";
+  } else if (isPublished(pre) && pushMsgDay(pre) === today) {
+    msg = pre; relation = "today";
   } else if (isPublished(pm)) {
     msg = pm; relation = "recent";
+  } else if (isPublished(md)) {
+    msg = md; relation = "recent";
   } else if (isPublished(pre)) {
     msg = pre; relation = "recent";
   }
   if (!msg) {
-    box.innerHTML = `<div class="tc-head"><b>今日结论</b><span class="pc-actions">
-        <button class="btn tiny ghost" data-goto-tab="push">打开推送</button></span></div>
-      <div class="empty">今日暂无已发布推送，可先到「推送」查看历史消息。</div>`;
+    box.innerHTML = `<div class="tc-head"><b>今日结论</b></div>
+      <div class="empty">今日暂无已发布推送，可到「推送」查看历史消息。</div>`;
     return;
   }
   const p = msg.payload || {};
@@ -2646,7 +2737,8 @@ function renderTodayConclusion() {
   const kindLabel = PUSH_KIND_LABEL[kind] || "推送";
   const day = pushMsgDay(msg);
   const title = relation === "today" ? "今日结论" : `最近一次 ${dayShort(day)} ${kindLabel}`;
-  const bits = [`${day} ${kindLabel}`];
+  const slot = PUSH_SLOT_TIME[kind] || "";
+  const bits = [`${day} ${kindLabel}${slot ? " " + slot : ""}`];
   if (tc.A !== null || tc.B !== null) {
     bits.push(`A ${tc.A === null ? "—" : tc.A} 只 / B ${tc.B === null ? "—" : tc.B} 只（日线）`);
   }
@@ -2656,11 +2748,9 @@ function renderTodayConclusion() {
   const summary = h.text || msg.summary || "";
   const chips = items.slice(0, 3).map((it, i) => `<span class="pcc-dir"><b>${escHtml(it.rank || i + 1)}</b>${escHtml(it.industry || "行业缺失")}${pushNum(it.limit_up_count) !== null ? `<i>${pushNumText(it.limit_up_count, 0)} 家涨停</i>` : ""}</span>`).join("");
   box.innerHTML = `<div class="tc-head">
-      <span class="tag ${kind === "premarket" ? "warn" : (kind === "midday" ? "s3" : "s2")}">${kindLabel}</span>
+      <span class="tag ${pushKindClass(kind)}">${kindLabel}</span>
       <b>${escHtml(title)}</b>
-      <span class="muted small">${escHtml(msg.generated_at || "")}</span>
       <span class="pc-actions">
-        <button class="btn tiny ghost" data-goto-tab="push">打开推送</button>
         <button class="btn tiny" data-push-open="${escHtml(msg.id)}">查看全文</button>
       </span>
     </div>
@@ -2831,6 +2921,7 @@ document.addEventListener("click", e => {
   if (!act) return;
   const action = act.dataset.pushAct;
   if (action === "retry") { loadPush(); return; }
+  if (action === "back-list") { backToPushList(); return; }
   if (action === "mark-read") {
     const msg = pushState.detailCache.get(String(pushState.selId));
     if (msg) markPushRead(msg.id);

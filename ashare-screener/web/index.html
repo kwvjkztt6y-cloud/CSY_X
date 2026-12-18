@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>A股选股与个股分析</title>
-<link rel="stylesheet" href="/static/style.css?v=20261218">
+<link rel="stylesheet" href="/static/style.css?v=20261219">
 <script src="/static/vendor/echarts.min.js"></script>
 </head>
 <body>
@@ -54,7 +54,7 @@
     </div>
     <div class="panel">
       <div class="panel-head">
-        <h2>盘中资讯 <span class="tag s3">11:32</span></h2>
+        <h2>盘中资讯 <span class="tag kind-mid">11:32</span></h2>
         <span class="muted small">盘中信号仅站内推送，收盘复核；K 线 / 战法 / A·B 档仍为日线口径</span>
       </div>
       <div id="todayCardMidday" class="push-card-mount"><div class="empty">加载中…</div></div>
@@ -62,26 +62,16 @@
     <div class="layout two-col today-cards">
       <div class="panel">
         <div class="panel-head">
-          <h2>盘前热点</h2>
+          <h2>盘前热点 <span class="tag kind-pre">07:50</span></h2>
           <button class="btn tiny ghost" data-goto-tab="premarket">进入盘前</button>
         </div>
         <div id="todayCardPre" class="push-card-mount"><div class="empty">加载中…</div></div>
       </div>
       <div class="panel">
         <div class="panel-head">
-          <h2>每日信号</h2>
-          <button class="btn tiny ghost" data-goto-tab="signals">进入信号</button>
+          <h2>盘后选股 <span class="tag kind-post">16:10</span></h2>
         </div>
         <div id="todayCardPost" class="push-card-mount"><div class="empty">加载中…</div></div>
-      </div>
-    </div>
-    <div class="panel">
-      <div class="panel-head"><h2>快捷入口</h2></div>
-      <div class="today-links">
-        <button class="btn" data-goto-tab="push">站内推送全文</button>
-        <button class="btn" data-goto-tab="screener">主动选股</button>
-        <button class="btn" data-goto-tab="signals">每日信号表</button>
-        <button class="btn" data-goto-tab="holdings">持仓与自选</button>
       </div>
     </div>
   </section>
@@ -349,7 +339,7 @@
         </div>
       </div>
       <div class="note" id="pushHint">
-        盘前 07:50 / 盘中 11:32 / 盘后 16:10 的站内推送；内容与「盘前热点」「每日信号」「今日」顶部卡片读同一份 payload，按契约 v1.6.0 渲染（盘中档 schema 1.1）。
+        盘前 07:50 / 盘中 11:32 / 盘后 16:10 的站内推送；与「盘前热点」「盘后选股」「今日」顶部卡片同源。
       </div>
     </div>
     <div class="panel push-outcomes-panel">
@@ -610,6 +600,6 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
-<script src="/static/app.js?v=20261218"></script>
+<script src="/static/app.js?v=20261219"></script>
 </body>
 </html>
