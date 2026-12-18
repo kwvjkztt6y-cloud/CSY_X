@@ -1,0 +1,205 @@
+{
+  "source_db": "/trae/shared/agv2_6b0072e7435da87e9d7639b5d0eb70db3a5d4cb4/data/ashare-test-60d-20261217.db",
+  "project": "/workspace/work/r11base/ashare-screener",
+  "dates": {
+    "2026-12-16": {
+      "signals_before": 102,
+      "codes_before": 96,
+      "by_strategy_before": {
+        "cbd_auction": 1,
+        "cbd_beauty_shoulder": 1,
+        "cbd_earth_sky": 2,
+        "cbd_flag": 7,
+        "cbd_one_stroke": 1,
+        "cbd_review_rank": 5,
+        "cbd_seven_yang": 5,
+        "cbd_two_stars": 11,
+        "cbd_yizi": 1,
+        "default": 50,
+        "jd_double_sword": 2,
+        "jd_fake_yin": 4,
+        "jd_hidden": 5,
+        "jd_limit_smash": 6,
+        "s1": 1
+      },
+      "s1_recomputed": [
+        {
+          "code": "000572",
+          "name": "海马汽车",
+          "status": "待盘中确认（分时未实现）",
+          "stop_loss": 3.22,
+          "reasons": [
+            "✔ 放量日：成交量 ≥ 前 5 日均量 2.0 倍：当日量比 3.07",
+            "✔ 振幅过滤：放量日振幅 ≤ 7%：当日振幅 6.74%，>7% 剔除",
+            "✔ 突破前 ≥2 个连续涨停：涨停段 2026-12-14~2026-12-15 共 2 根",
+            "✔ 盘整：涨停段前 15 日振幅 ≤ 15%：区间 2.62~2.98，振幅 13.7%",
+            "✔ 放量突破盘整上沿：收盘 3.22 / 上沿 2.98",
+            "✔ 涨停后首个放量日",
+            "✘ 次日低开或高开 ≤ +5%：次日数据未生成",
+            "✘ 分时站上均价线 ≥1 分钟：分时数据未接入，判定未实现（降级，待盘中确认）"
+          ]
+        }
+      ],
+      "s2_recomputed": [],
+      "s3_recomputed": 0,
+      "s2_baseline": 0,
+      "s2_rejected": [],
+      "signals_after": 102,
+      "codes_after": 96,
+      "by_strategy_after": {
+        "cbd_auction": 1,
+        "cbd_beauty_shoulder": 1,
+        "cbd_earth_sky": 2,
+        "cbd_flag": 7,
+        "cbd_one_stroke": 1,
+        "cbd_review_rank": 5,
+        "cbd_seven_yang": 5,
+        "cbd_two_stars": 11,
+        "cbd_yizi": 1,
+        "default": 50,
+        "jd_double_sword": 2,
+        "jd_fake_yin": 4,
+        "jd_hidden": 5,
+        "jd_limit_smash": 6,
+        "s1": 1
+      },
+      "tiers": null,
+      "s3_note": "测试库仅 60 根日线，S3 需 130 根；存量 S3 信号为 0，无法重算"
+    },
+    "2026-12-17": {
+      "signals_before": 145,
+      "codes_before": 133,
+      "by_strategy_before": {
+        "cbd_auction": 2,
+        "cbd_beauty_shoulder": 1,
+        "cbd_earth_sky": 2,
+        "cbd_flag": 7,
+        "cbd_one_stroke": 2,
+        "cbd_review_rank": 8,
+        "cbd_seven_yang": 4,
+        "cbd_two_stars": 20,
+        "jd_double_sword": 3,
+        "jd_fake_yin": 71,
+        "jd_hidden": 8,
+        "jd_island": 5,
+        "jd_limit_smash": 5,
+        "jd_triple": 2,
+        "s1": 1,
+        "s2": 4
+      },
+      "s1_recomputed": [
+        {
+          "code": "600376",
+          "name": "首开股份",
+          "status": "待盘中确认（分时未实现）",
+          "stop_loss": 3.49,
+          "reasons": [
+            "✔ 放量日：成交量 ≥ 前 5 日均量 2.0 倍：当日量比 6.00",
+            "✔ 振幅过滤：放量日振幅 ≤ 7%：当日振幅 6.94%，>7% 剔除",
+            "✔ 突破前 ≥2 个连续涨停：涨停段 2026-12-14~2026-12-16 共 3 根",
+            "✔ 盘整：涨停段前 15 日振幅 ≤ 15%：区间 2.20~2.48，振幅 12.7%",
+            "✔ 放量突破盘整上沿：收盘 3.49 / 上沿 2.48",
+            "✔ 涨停后首个放量日",
+            "✘ 次日低开或高开 ≤ +5%：次日数据未生成",
+            "✘ 分时站上均价线 ≥1 分钟：分时数据未接入，判定未实现（降级，待盘中确认）"
+          ]
+        }
+      ],
+      "s2_recomputed": [],
+      "s3_recomputed": 0,
+      "s2_baseline": 4,
+      "s2_rejected": [
+        {
+          "code": "000635",
+          "name": "英力特",
+          "signal_ok": false,
+          "ma_rule_pass": false,
+          "detail": "收盘 6.58 / MA21 7.81，已破 15.8%",
+          "stop_loss": 7.81
+        },
+        {
+          "code": "002419",
+          "name": "天虹股份",
+          "signal_ok": false,
+          "ma_rule_pass": false,
+          "detail": "收盘 4.10 / MA21 4.15，已破 1.2%",
+          "stop_loss": 4.15
+        },
+        {
+          "code": "002425",
+          "name": "凯撒文化",
+          "signal_ok": false,
+          "ma_rule_pass": false,
+          "detail": "收盘 2.80 / MA21 3.09，已破 9.4%",
+          "stop_loss": 3.09
+        },
+        {
+          "code": "601188",
+          "name": "龙江交通",
+          "signal_ok": false,
+          "ma_rule_pass": false,
+          "detail": "收盘 3.14 / MA21 3.74，已破 16.2%",
+          "stop_loss": 3.74
+        }
+      ],
+      "signals_after": 141,
+      "codes_after": 129,
+      "by_strategy_after": {
+        "cbd_auction": 2,
+        "cbd_beauty_shoulder": 1,
+        "cbd_earth_sky": 2,
+        "cbd_flag": 7,
+        "cbd_one_stroke": 2,
+        "cbd_review_rank": 8,
+        "cbd_seven_yang": 4,
+        "cbd_two_stars": 20,
+        "jd_double_sword": 3,
+        "jd_fake_yin": 71,
+        "jd_hidden": 8,
+        "jd_island": 5,
+        "jd_limit_smash": 5,
+        "jd_triple": 2,
+        "s1": 1
+      },
+      "tiers": {
+        "candidates": 89,
+        "A": [
+          [
+            "603276",
+            "恒兴新材",
+            77
+          ]
+        ],
+        "B": [
+          [
+            "002380",
+            "科远智慧",
+            74
+          ],
+          [
+            "300415",
+            "伊之密",
+            73
+          ],
+          [
+            "000546",
+            "金圆股份",
+            72
+          ],
+          [
+            "300470",
+            "中密控股",
+            72
+          ],
+          [
+            "603933",
+            "睿能科技",
+            68
+          ]
+        ],
+        "degraded": []
+      },
+      "s3_note": "测试库仅 60 根日线，S3 需 130 根；存量 S3 信号为 0，无法重算"
+    }
+  }
+}
