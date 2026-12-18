@@ -1,4 +1,4 @@
-"""外部渠道适配（v1.4.0）：邮件 + 投递账本。
+"""外部渠道适配（v1.7.0）：邮件 + 企业微信群机器人 + 投递账本。
 
 渠道是发布后的旁路：不改 push_message，不改状态；失败只记 push_delivery。
 """
@@ -7,8 +7,11 @@ import json
 import logging
 import os
 import random
+import re
 import smtplib
 import socket
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.message import EmailMessage
@@ -19,10 +22,15 @@ from . import config, db
 logger = logging.getLogger("ashare.channel")
 
 CHANNEL_EMAIL = "email"
-KNOWN_CHANNELS = {CHANNEL_EMAIL}
+CHANNEL_WECOM = "wecom"
+KNOWN_CHANNELS = {CHANNEL_EMAIL, CHANNEL_WECOM}
 ACTIVE = {}
 TEMPLATE_VERSION = "v1"
 MAX_BODY = 4000
+WECOM_MAX_BYTES = 4096
+WECOM_TARGET = "wecom"
+# 企业微信业务错误码：配置/密钥类问题重试也不会成功，直接失败
+WECOM_NO_RETRY_ERRCODES = {40001, 40003, 40014, 40058, 93000}
 
 
 @dataclass
@@ -46,12 +54,26 @@ def _env(name, default=""):
     return (os.environ.get(name) if os.environ.get(name) is not None else default) or default
 
 
+def _mask_webhook(url):
+    """webhook 只保留域名与路径，key 一律打码。"""
+    s = str(url or "")
+    s = re.sub(r"([?&]key=)[^&\s]+", r"\1***", s)
+    return s
+
+
 def _sanitize(text):
     s = str(text or "")
     for key in ("SMTP_PASS",):
         val = os.environ.get(key)
         if val:
             s = s.replace(val, "***")
+    hook = (os.environ.get("WECOM_WEBHOOK") or "").strip()
+    if hook:
+        s = s.replace(hook, _mask_webhook(hook))
+        m = re.search(r"[?&]key=([^&\s]+)", hook)
+        if m and m.group(1):
+            s = s.replace(m.group(1), "***")
+    s = re.sub(r"([?&]key=)[^&\s]+", r"\1***", s)
     return s[:200]
 
 
@@ -132,6 +154,183 @@ class EmailAdapter:
 REGISTRY = {CHANNEL_EMAIL: EmailAdapter()}
 
 
+def _clip_bytes(text, limit):
+    data = text.encode("utf-8")
+    if len(data) <= limit:
+        return text
+    return data[:limit].decode("utf-8", "ignore")
+
+
+def _wecom_stock_blocks(kind, sections):
+    """可截断的股票清单：盘后 A/B 档全部；盘中信号最多 5 只。"""
+    blocks = []
+    for sec in sections:
+        stype = sec.get("type")
+        if kind == "postmarket" and stype == "tier":
+            items = sec.get("items") or []
+            if items:
+                title = "%s（%d 只）" % (sec.get("title") or "清单", len(items))
+                blocks.append((title, ["%s %s" % (i.get("code"), i.get("name"))
+                                       for i in items]))
+        elif kind == "midday" and stype == "intraday_signals":
+            items = (sec.get("items") or [])[:5]
+            if items:
+                blocks.append(("盘中信号（%d 只）" % len(items),
+                               ["%s %s｜%s" % (i.get("code"), i.get("name"),
+                                               i.get("industry") or "-") for i in items]))
+    return blocks
+
+
+def _wecom_fit(head, blocks, tail, keyword):
+    """按 UTF-8 字节数压到 4096 以内；超长从尾部删股票并标注「等 N 只」。"""
+    total = sum(len(b[1]) for b in blocks)
+    kw_line = ("关键词：%s" % keyword) if keyword else ""
+
+    def compose(keep):
+        lines = list(head)
+        left = keep
+        for title, entries in blocks:
+            part = entries[:left]
+            left -= len(part)
+            if part:
+                lines.append("**%s**" % title)
+                lines.extend("- " + x for x in part)
+        omitted = total - keep
+        if omitted:
+            lines.append("…等 %d 只" % omitted)
+        lines.extend(tail)
+        if kw_line:
+            lines.append(kw_line)
+        return "\n".join(lines)
+
+    content = compose(total)
+    if len(content.encode("utf-8")) <= WECOM_MAX_BYTES:
+        return content
+    for keep in range(total - 1, -1, -1):
+        content = compose(keep)
+        if len(content.encode("utf-8")) <= WECOM_MAX_BYTES:
+            return content
+    return _clip_bytes(compose(0), WECOM_MAX_BYTES)
+
+
+def _wecom_content(payload, keyword=""):
+    from .push import DEFAULT_DISCLAIMER, DIRECTION_TITLE, KIND_LABEL
+    kind = payload.get("kind")
+    label = KIND_LABEL.get(kind, "推送")
+    sections = payload.get("sections") or []
+    head = ["## 【%s】%s" % (label, payload.get("trade_date", ""))]
+
+    for sec in sections:
+        if sec.get("type") == "headline" and sec.get("text"):
+            head.append(str(sec["text"]))
+            break
+
+    if kind == "midday":
+        market = next((s for s in sections if s.get("type") == "market"), None)
+        if market:
+            parts = []
+            for it in market.get("indexes") or []:
+                if it.get("pct_chg") is not None:
+                    parts.append("%s %+.2f%%" % (it.get("name"), it["pct_chg"]))
+            breadth = market.get("breadth") or {}
+            if breadth.get("total") is not None:
+                parts.append("涨 %s / 跌 %s" % (breadth.get("up"), breadth.get("down")))
+            limits = market.get("limits") or {}
+            if limits.get("zt") is not None:
+                parts.append("涨停 %s / 炸板 %s / 跌停 %s" % (
+                    limits.get("zt"), limits.get("zb"), limits.get("dt")))
+            if parts:
+                head.append("市场：" + "｜".join(parts))
+
+    directions = next((s for s in sections if s.get("type") == "directions"), None)
+    if directions is not None:
+        items = directions.get("items") or []
+        if kind == "midday":
+            head.append("**盘中方向（行业聚合）**")
+            for it in items:
+                head.append("%d. %s（%d 只·均涨 %.2f%%）" % (
+                    it.get("rank"), it.get("industry"), it.get("count") or 0,
+                    it.get("pct_chg_avg") or 0))
+        else:
+            head.append("**%s**" % DIRECTION_TITLE.get(kind, "方向"))
+            for it in items:
+                head.append("%d. %s（涨停 %d 家·最高 %d 板）" % (
+                    it.get("rank"), it.get("industry"),
+                    it.get("limit_up_count") or 0, it.get("max_boards") or 0))
+        if not items:
+            head.append("未形成方向")
+
+    tail = []
+    for sec in sections:
+        if sec.get("type") == "notice" and sec.get("text"):
+            tail.append(str(sec["text"]).replace("\n", " ").strip())
+            if len(tail) >= 2:
+                break
+    tail.append("> " + DEFAULT_DISCLAIMER)
+    return _wecom_fit(head, _wecom_stock_blocks(kind, sections), tail, keyword)
+
+
+class WecomAdapter:
+    """企业微信群机器人：msgtype=markdown，HTTP POST JSON。"""
+    name = CHANNEL_WECOM
+
+    def configured(self):
+        return bool(_env("WECOM_WEBHOOK").strip())
+
+    def render(self, message, payload):
+        from .push import KIND_LABEL
+        label = KIND_LABEL.get(payload.get("kind"), "推送")
+        subject = ("【%s】%s" % (label, payload.get("trade_date", "")))[:60]
+        content = _wecom_content(payload, _env("WECOM_KEYWORD").strip())
+        return Rendered(subject=subject, body=content, format="markdown",
+                        dedupe_key=message.get("dedupe_key") or "")
+
+    def send(self, rendered, target):
+        hook = _env("WECOM_WEBHOOK").strip()
+        if not hook:
+            return DeliveryResult(False, False, None, "WECOM_WEBHOOK 未配置")
+        timeout = float(_env("ASHARE_CHANNEL_TIMEOUT", "5"))
+        body = json.dumps({"msgtype": "markdown",
+                           "markdown": {"content": rendered.body}},
+                          ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(hook, data=body, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                status = resp.getcode()
+                raw = resp.read(8192)
+        except urllib.error.HTTPError as e:
+            # 4xx 不重试；5xx 走退避重试
+            return DeliveryResult(False, e.code >= 500, e.code,
+                                  _sanitize("HTTP %s" % e.code), None)
+        except (socket.timeout, TimeoutError):
+            return DeliveryResult(False, True, None, _sanitize("timeout"), None)
+        except urllib.error.URLError as e:
+            if isinstance(e.reason, (socket.timeout, TimeoutError)):
+                return DeliveryResult(False, True, None, _sanitize("timeout"), None)
+            return DeliveryResult(False, True, None, _sanitize(e), None)
+        except OSError as e:
+            return DeliveryResult(False, True, None, _sanitize(e), None)
+        except Exception as e:
+            return DeliveryResult(False, True, None, _sanitize(e), None)
+        try:
+            data = json.loads(raw.decode("utf-8", "replace") or "{}")
+        except Exception:
+            return DeliveryResult(False, True, status, _sanitize("响应不是 JSON"), None)
+        try:
+            errcode = int(data.get("errcode") or 0)
+        except Exception:
+            errcode = -1
+        if errcode == 0:
+            return DeliveryResult(True, False, status, None, None)
+        return DeliveryResult(False, errcode not in WECOM_NO_RETRY_ERRCODES, status,
+                              _sanitize("errcode %s: %s" % (
+                                  errcode, data.get("errmsg", ""))), None)
+
+
+REGISTRY = {CHANNEL_EMAIL: EmailAdapter(), CHANNEL_WECOM: WecomAdapter()}
+
+
 def register(adapter):
     REGISTRY[adapter.name] = adapter
 
@@ -170,6 +369,8 @@ def targets_for(channel):
                 continue
             out.extend([x.strip() for x in vals.split(",") if x.strip()])
         return out
+    if channel == CHANNEL_WECOM:
+        return [WECOM_TARGET]
     if channel == CHANNEL_EMAIL:
         from .push import get_config
         val = (get_config().get("email_to") or "").strip()

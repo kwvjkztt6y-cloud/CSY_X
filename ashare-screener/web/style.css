@@ -61,6 +61,7 @@ main{padding:16px 22px 40px;max-width:1680px;margin:0 auto}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:7px 14px;
   border-radius:7px;cursor:pointer;font-size:12.5px;transition:.15s}
 .btn:hover{border-color:#3a4655;background:#202833}
+.btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.primary{background:linear-gradient(180deg,#e05555,#c73b3b);border-color:#b03030;color:#fff}
 .btn.primary:hover{filter:brightness(1.08)}
 .btn.ghost{background:transparent}
@@ -92,10 +93,14 @@ input[type=checkbox]{accent-color:var(--accent)}
 .caliber-note{margin-top:10px;color:#6f7b8a;font-size:11px;line-height:1.6}
 
 /* ---------- 表格 ---------- */
-.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:8px}
+/* 表格滚动容器：固定最大高度，表头才能相对容器吸顶；横向滚动仍由本容器承担 */
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:8px;
+  max-height:calc(100vh - 220px);overscroll-behavior:contain}
 table.data-table{width:100%;border-collapse:collapse;font-size:12.5px;white-space:nowrap}
-.data-table th{position:sticky;top:0;background:var(--panel2);color:#aab4c2;text-align:right;
-  padding:9px 10px;font-weight:500;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+.data-table th{position:sticky;top:0;z-index:5;background:var(--panel2);background-clip:padding-box;
+  color:#aab4c2;text-align:right;padding:9px 10px;font-weight:500;
+  border-bottom:1px solid var(--line);box-shadow:inset 0 -1px 0 var(--line);
+  cursor:pointer;user-select:none}
 .data-table th:first-child,.data-table th:nth-child(2),.data-table th:nth-child(3){text-align:left}
 .data-table th:hover{color:#fff}
 .data-table th.sorted{color:#fff}
@@ -289,6 +294,90 @@ tr.alert-row{background:rgba(224,74,74,.07)}
   font-size:11px;background:#2a1a1a;color:#ff9b9b;border:1px solid #5e2c31;white-space:nowrap}
 .trigger.warn{background:#2b2418;color:#f0c674;border-color:#5c4a24}
 
+/* ---- 持仓 v2：18 列表格、行内编辑、多笔明细（契约 §14） ---- */
+/* 列多：窄屏（390px）靠容器横向滚动，不挤压、不溢出面板 */
+.hold-table{min-width:1180px}
+.hold-table th,.hold-table td{padding:8px 6px}
+.hold-wrap{max-height:calc(100vh - 300px)}
+.hold-table td.hold-ops{white-space:nowrap;text-align:right}
+.hold-table td.hold-ops .btn{margin-left:4px}
+.hold-table td.trig-cell{text-align:left;white-space:normal;min-width:130px;max-width:240px}
+.hold-table td.note-cell{text-align:left;white-space:normal;max-width:110px;min-width:96px;overflow-wrap:anywhere}
+.hold-table td.target-cell{white-space:nowrap;text-align:left;min-width:118px}
+.target-list{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.target-list .target{margin-right:0}
+.hold-table th:last-child{position:sticky;top:0;right:0;z-index:7;background:var(--panel2);
+  box-shadow:inset 1px 0 0 var(--line),inset 0 -1px 0 var(--line)}
+.hold-table td.hold-ops{position:sticky;right:0;z-index:2;background:#151a21;
+  box-shadow:inset 1px 0 0 #1d242d}
+.hold-table tr.alert-row td.hold-ops{background:#241b20}
+.hold-table tbody tr:hover td.hold-ops{background:#1a222c}
+.hold-table td.hold-ops .btn{padding:2px 6px;font-size:11px}
+.hold-table .target{font-size:10.5px;padding:1px 5px}
+.hold-table tr.hold-row.editing{background:#182029}
+.kind-tag{margin-left:5px;padding:0 5px;border-radius:4px;font-size:10px;background:#202a36;
+  color:#9fb0c2;border:1px solid #2c3540}
+.lot-badge{margin-left:5px;padding:0 5px;border-radius:4px;font-size:10px;background:#1f2e3d;
+  color:#8fc2f0;border:1px solid #31465e;cursor:pointer}
+.partial-tag{margin-left:4px;padding:0 4px;border-radius:4px;font-size:10px;background:#2b2418;
+  color:#f0c674;border:1px solid #5c4a24;cursor:help}
+.target{display:inline-block;padding:1px 6px;margin-right:4px;border-radius:5px;font-size:11px;
+  background:#1c242e;color:#9fb0c2;border:1px solid #2f3a46;white-space:nowrap}
+.target.tp.hit{background:#3a3418;color:#f0d27a;border-color:#6b5c22;font-weight:600}
+.target.sl.hit{background:#3a1d1d;color:#ff9c9c;border-color:#6b2a2a;font-weight:600}
+.form-err{color:#ff8b8b;font-size:12px;margin:-4px 0 8px}
+.warn-note{border-left:3px solid var(--warn);padding:6px 10px;border-radius:6px;
+  background:#221d14;color:#c8b183;margin:0 0 8px}
+.warn-note b{color:#f0c674}
+
+/* 行内编辑：上下两行输入 */
+.hold-edit-row>td{background:#121922;text-align:left;white-space:normal;padding:10px 12px;
+  border-bottom:1px solid var(--line)}
+/* 表格很宽：编辑表单与明细贴住可视区左侧，避免被横向滚动带出屏幕 */
+.hold-edit-form{display:flex;flex-direction:column;gap:8px;position:sticky;left:0;
+  width:min(720px, calc(100vw - 88px))}
+.he-line{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.he-line label{display:inline-flex;flex-direction:column;gap:3px;color:var(--muted);font-size:11.5px}
+.he-line label.grow{flex:1 1 220px;min-width:180px}
+.he-line input{min-width:110px;padding:5px 8px}
+.he-line input[readonly]{background:#0d1218;color:#7d8796;border-style:dashed;cursor:not-allowed}
+.he-actions{display:flex;gap:6px;margin-left:auto}
+.he-hint{color:#6f7b8a;font-size:11px;line-height:1.5}
+.hold-err{color:#ff8b8b;font-size:11.5px;background:#2a1a1a;border:1px solid #5e2c31;
+  border-radius:6px;padding:5px 9px}
+
+/* 多笔明细 */
+.hold-lots-row>td{background:#0f141a;text-align:left;white-space:normal;padding:10px 12px}
+.lots-box{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#121820;
+  position:sticky;left:0;width:min(780px, calc(100vw - 88px));overflow-x:auto}
+.lots-head{display:flex;gap:12px;flex-wrap:wrap;align-items:baseline;margin-bottom:6px;font-size:12px}
+.lots-table{width:100%;min-width:460px;border-collapse:collapse;font-size:12px}
+.lots-table th{color:#8b96a5;font-weight:500;text-align:left;padding:5px 8px;
+  border-bottom:1px solid var(--line);white-space:nowrap}
+.lots-table td{padding:5px 8px;border-bottom:1px solid #1a212a;text-align:left}
+.lots-table td.mono{text-align:right}
+.lots-table input{min-width:96px;padding:4px 7px}
+.lots-table .empty{text-align:center;color:var(--muted);padding:14px}
+.lot-ops{white-space:nowrap;text-align:right}
+.lot-ops .btn{margin-left:4px}
+.lot-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:9px;
+  padding-top:9px;border-top:1px dashed var(--line)}
+.lot-add input{width:120px}
+.lot-err{color:#ff8b8b;font-size:11.5px;margin-top:6px;min-height:0}
+@media(max-width:760px){
+  .hold-table{min-width:1080px}
+  .he-line label{flex:1 1 46%}
+  .he-line label.grow{flex:1 1 100%}
+  .he-line input{min-width:0;width:100%}
+  .he-actions{width:100%;margin-left:0;justify-content:flex-end}
+  .hold-wrap{max-height:calc(100vh - 200px)}
+  .lots-table{min-width:300px}
+  .lots-table td,.lots-table th{padding:4px 6px}
+  /* 窄屏明细表隐藏「金额」列，保证 改/删 按钮不用再横滚 */
+  .lots-table th:nth-child(4),.lots-table td:nth-child(4){display:none}
+  .lot-add input{width:calc(50% - 4px);min-width:96px}
+}
+
 /* ---------- 站内推送 ---------- */
 .bell{position:relative;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;
   background:var(--panel);border:1px solid var(--line);border-radius:8px;color:#aab4c2;cursor:pointer;padding:0}
@@ -406,6 +495,8 @@ footer{border-top:1px solid var(--line);padding:14px 22px 26px;color:#6f7b8a;fon
 .push-outcome-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media(max-width:760px){.push-outcome-stats{grid-template-columns:1fr}}
 .push-outcome-card{background:#18212b;border:1px solid #2a3644;border-radius:8px;padding:10px 12px}
+.push-outcome-stats .push-outcome-empty{grid-column:1/-1;text-align:center;color:var(--muted);
+  padding:16px 12px;line-height:1.7}
 .po-label{font-size:12px;color:#8b96a5}
 .po-value{font-size:22px;font-weight:700;color:#dbe6f2;margin-top:3px;line-height:1.3}
 .po-sub{font-size:11.5px;color:#8b96a5;margin-top:3px}
@@ -488,6 +579,7 @@ body.drawer-open{overflow:hidden}
   .brand .sub{display:none}
   .top-status{width:100%;justify-content:flex-start}
   .recent-stocks{max-width:100%;overflow-x:auto}
+  .table-wrap{max-height:calc(100vh - 170px)}
 }
 
 /* ---------- 行情 / 日线 双时间与降级横幅（契约 v1.6.0） ---------- */

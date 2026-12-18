@@ -1746,6 +1746,270 @@ def case_channels_email():
         channels.load_from_env()
 
 
+def case_channels_wecom():
+    """W1–W9：企业微信 markdown 请求体/重试/4xx/去重/截断/脱敏/自动关闭。"""
+    import socketserver
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from server import channels
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(n)
+            self.server.requests.append((self.path, body))
+            mode = self.server.mode
+            if mode == "slow":
+                time.sleep(2)
+            if mode == "500":
+                self.send_response(500)
+                self.end_headers()
+                return
+            if mode == "400":
+                self.send_response(400)
+                self.end_headers()
+                return
+            if mode == "biz":
+                payload = json.dumps({"errcode": 93000,
+                                      "errmsg": "invalid webhook key"}).encode()
+            elif mode == "bizretry":
+                payload = json.dumps({"errcode": 45009,
+                                      "errmsg": "api freq out of limit"}).encode()
+            else:
+                payload = json.dumps({"errcode": 0, "errmsg": "ok"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):
+            pass
+
+    class Server(ThreadingHTTPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+        mode = "ok"
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.requests = []
+
+    srv = Server(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    secret = "SECRET-KEY-WECOM-123"
+    hook = "http://127.0.0.1:%d/cgi-bin/webhook/send?key=%s" % (port, secret)
+    keys = ("ASHARE_CHANNEL", "ASHARE_CHANNEL_TARGETS", "ASHARE_CHANNEL_RETRY",
+            "ASHARE_CHANNEL_TIMEOUT", "WECOM_WEBHOOK", "WECOM_KEYWORD",
+            "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM")
+    old = {k: os.environ.get(k) for k in keys}
+
+    def set_wecom(mode="ok"):
+        srv.mode = mode
+        os.environ.update({
+            "ASHARE_CHANNEL": "wecom", "ASHARE_CHANNEL_TARGETS": "",
+            "ASHARE_CHANNEL_RETRY": "3", "ASHARE_CHANNEL_TIMEOUT": "0.6",
+            "WECOM_WEBHOOK": hook, "WECOM_KEYWORD": "",
+        })
+        channels.load_from_env()
+
+    def reset_circuit():
+        db.set_meta("channel_fail_streak:wecom", "0")
+        db.set_meta("channel_circuit_until:wecom", "")
+
+    def add_message(payload, day, kind, h):
+        now = db.now_str()
+        conn = db.get_conn()
+        with db._write_lock:
+            cur = conn.execute(
+                "INSERT INTO push_message(trade_date,kind,status,content_hash,payload_json,"
+                "payload_text,generated_at,created_at,updated_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?)",
+                (day, kind, "published", h, json.dumps(payload, ensure_ascii=False),
+                 "text", now, now, now))
+            conn.commit()
+        return int(cur.lastrowid)
+
+    def delivery(mid):
+        return [dict(r) for r in db.query(
+            "SELECT * FROM push_delivery WHERE message_id=? AND channel='wecom'", (mid,))]
+
+    try:
+        reset_circuit()
+        set_wecom("ok")
+        truth(channels.REGISTRY["wecom"].configured(), "配置 webhook 后应启用")
+        eq(channels.targets_for("wecom"), ["wecom"], "wecom 目标")
+
+        # W1 盘后：标题带档位+日期，A/B 档代码与名称全部列出
+        adapter = channels.REGISTRY["wecom"]
+        msg = {"dedupe_key": "k1", "payload_text": "text"}
+        rendered = adapter.render(msg, state["payload"])
+        eq(rendered.format, "markdown", "markdown 格式")
+        eq(rendered.subject, "【盘后选股】%s" % D, "标题带档位与日期")
+        truth(rendered.body.startswith("## 【盘后选股】%s" % D), "正文标题")
+        tiers = [s for s in state["payload"]["sections"] if s.get("type") == "tier"]
+        truth(tiers, "盘后应有 A/B 档")
+        for sec in tiers:
+            for item in sec.get("items") or []:
+                truth("%s %s" % (item["code"], item["name"]) in rendered.body,
+                      "缺少 %s %s" % (item["code"], item["name"]))
+        truth(len(rendered.body.encode("utf-8")) <= channels.WECOM_MAX_BYTES, "盘后超长")
+
+        # W2 盘中：信号最多 5 只
+        mid_payload = {
+            "kind": "midday", "trade_date": D, "sections": [
+                {"type": "headline", "text": "方向 1 个 / 盘中信号 8 只"},
+                {"type": "market", "indexes": [{"name": "上证指数", "pct_chg": 0.32}],
+                 "breadth": {"total": 5000, "up": 2500, "down": 2400},
+                 "limits": {"zt": 42, "zb": 3, "dt": 1}},
+                {"type": "directions", "items": [{"rank": 1, "industry": "半导体",
+                                                  "count": 12, "pct_chg_avg": 1.23}]},
+                {"type": "intraday_signals", "items": [
+                    {"code": "6%05d" % i, "name": "信号%d" % i, "industry": "半导体"}
+                    for i in range(8)]},
+            ]}
+        mid_content = adapter.render(msg, mid_payload).body
+        eq(mid_content.count("- "), 5, "盘中信号最多 5 只")
+        truth("600005" not in mid_content, "第 6 只应截掉")
+        truth("600004" in mid_content, "前 5 只应保留")
+        truth("**盘中方向（行业聚合）**" in mid_content, "盘中方向")
+
+        # W3 盘前：方向与涨停家数
+        pre_payload = {
+            "kind": "premarket", "trade_date": D, "sections": [
+                {"type": "headline", "text": "昨日涨停 42 家，最高 3 板，关注 1 个行业方向"},
+                {"type": "directions", "items": [{"rank": 1, "industry": "半导体",
+                                                  "limit_up_count": 4, "max_boards": 3}]},
+            ]}
+        pre_content = adapter.render(msg, pre_payload).body
+        truth(pre_content.startswith("## 【盘前热点】%s" % D), "盘前标题")
+        truth("涨停 42 家" in pre_content and "半导体（涨停 4 家·最高 3 板）" in pre_content,
+              "盘前方向与涨停家数")
+
+        # W4 超长截断：≤4096 字节并标注等 N 只
+        big = {"kind": "postmarket", "trade_date": D, "sections": [{
+            "type": "tier", "tier": "A", "title": "A 档核心清单",
+            "items": [{"code": "6%05d" % i, "name": "超长股票名称测试%03d" % i}
+                      for i in range(300)]}]}
+        big_content = adapter.render(msg, big).body
+        truth(len(big_content.encode("utf-8")) <= channels.WECOM_MAX_BYTES, "截断后 >4096")
+        truth("等 " in big_content and "只" in big_content, "缺省截断标注")
+        truth(big_content.count("- ") < 300, "截断未生效")
+        truth(big_content.startswith("## 【盘后选股】%s" % D), "截断保留标题")
+
+        # W5 发送请求体 + 去重（重复 dispatch 不重发、不新增账本）
+        mid1 = add_message(state["payload"], "2025-06-02", "postmarket", "w-h1")
+        r1 = channels.dispatch(mid1)[0]
+        eq(r1["status"], "sent", "wecom 成功投递")
+        eq(r1["channel"], "wecom", "账本渠道")
+        eq(len(srv.requests), 1, "收到 1 次请求")
+        path, body = srv.requests[-1]
+        truth(path.endswith("key=" + secret), "请求路径")
+        sent = json.loads(body.decode("utf-8"))
+        eq(sent["msgtype"], "markdown", "msgtype")
+        truth("【盘后选股】%s" % D in sent["markdown"]["content"], "请求标题")
+        for sec in tiers:
+            for item in sec.get("items") or []:
+                truth(item["code"] in sent["markdown"]["content"],
+                      "请求缺 %s" % item["code"])
+        channels.dispatch(mid1)
+        eq(len(srv.requests), 1, "重复 dispatch 不重发")
+        eq(len(delivery(mid1)), 1, "重复 dispatch 不新增账本")
+
+        # W6 5xx 重试 + 退避后补发
+        pre_msg = dict(pre_payload)
+        mid2 = add_message(pre_msg, "2025-06-03", "premarket", "w-h2")
+        srv.mode = "500"
+        r2 = channels.dispatch(mid2)[0]
+        eq(r2["status"], "retry", "5xx 应 retry")
+        eq(r2["attempts"], 1, "首次 attempts")
+        srv.mode = "ok"
+        with db._write_lock:
+            conn = db.get_conn()
+            conn.execute("UPDATE push_delivery SET next_retry_at='2000-01-01 00:00:00'"
+                         " WHERE id=?", (r2["id"],))
+            conn.commit()
+        channels.retry_due()
+        eq(delivery(mid2)[0]["status"], "sent", "重试成功")
+        eq(delivery(mid2)[0]["attempts"], 2, "重试 attempts")
+        eq(len(srv.requests), 3, "重试只补发一条")
+
+        # 连续 5xx：首次 + 重试 3 次（4 次请求）后置 failed
+        mid2b = add_message(pre_payload, "2025-06-06", "premarket", "w-h2b")
+        srv.mode = "500"
+        before = len(srv.requests)
+        rec = channels.dispatch(mid2b)[0]
+        for _ in range(3):
+            with db._write_lock:
+                conn = db.get_conn()
+                conn.execute("UPDATE push_delivery SET next_retry_at='2000-01-01 00:00:00'"
+                             " WHERE id=? AND status='retry'", (rec["id"],))
+                conn.commit()
+            channels.retry_due()
+        eq(delivery(mid2b)[0]["status"], "failed", "重试用尽应 failed")
+        eq(delivery(mid2b)[0]["attempts"], 4, "首次+3 次重试")
+        eq(len(srv.requests) - before, 4, "共 4 次请求")
+        srv.mode = "ok"
+        reset_circuit()
+
+        # W7 4xx 不重试；业务密钥错误也不重试
+        mid3 = add_message(mid_payload, "2025-06-04", "midday", "w-h3")
+        srv.mode = "400"
+        r3 = channels.dispatch(mid3)[0]
+        eq(r3["status"], "failed", "4xx 不重试")
+        eq(r3["attempts"], 1, "4xx 仅 1 次")
+        srv.mode = "biz"
+        pre2 = add_message(pre_payload, "2025-06-05", "premarket", "w-h4")
+        r4 = channels.dispatch(pre2)[0]
+        eq(r4["status"], "failed", "93000 不重试")
+        truth("93000" in (r4["last_error"] or ""), "错误码落库")
+
+        # W8 key 脱敏：库内错误与日志文本均不含 key
+        truth(secret not in (r3["last_error"] or ""), "last_error 泄漏 key")
+        truth(secret not in (r4["last_error"] or ""), "last_error 泄漏 key")
+        masked = channels._sanitize("POST %s failed" % hook)
+        truth(secret not in masked and "key=***" in masked, "webhook key 未脱敏")
+        truth(secret not in channels._sanitize("boom %s" % secret), "裸 key 未脱敏")
+
+        # W9 连续 5 次失败熔断；未配置 webhook 自动关闭且不影响其它渠道
+        reset_circuit()
+        srv.mode = "500"
+        for i in range(5):
+            m = add_message(pre_payload, "2025-07-%02d" % (i + 1), "premarket", "w-c%d" % i)
+            channels.dispatch(m)
+        srv.mode = "ok"
+        m6 = add_message(pre_payload, "2025-07-09", "premarket", "w-c5")
+        skipped = channels.dispatch(m6)[0]
+        eq(skipped["status"], "skipped", "熔断后应 skipped")
+        eq(skipped["last_error"], "circuit_open", "熔断错误")
+
+        reset_circuit()
+        os.environ["WECOM_WEBHOOK"] = ""
+        os.environ.update({"ASHARE_CHANNEL": "email,wecom", "SMTP_HOST": "127.0.0.1",
+                           "SMTP_PORT": "1", "SMTP_USER": "", "SMTP_PASS": "",
+                           "SMTP_FROM": "noreply@test"})
+        eq(channels.load_from_env(), ["email"], "缺 webhook 时仅关闭 wecom")
+        os.environ["ASHARE_CHANNEL"] = "wecom"
+        eq(channels.load_from_env(), [], "仅 wecom 且未配置时关闭")
+        eq(channels.dispatch(mid1), [], "关闭后不投递")
+        os.environ["ASHARE_CHANNEL"] = "off"
+        eq(channels.load_from_env(), [], "off 关闭全部")
+        return "请求体/重试/4xx/去重/截断/脱敏/熔断/自动关闭全部通过"
+    finally:
+        srv.shutdown()
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in ("channel_fail_streak:wecom", "channel_circuit_until:wecom"):
+            db.set_meta(k, "")
+        channels.ACTIVE.clear()
+        channels.load_from_env()
+
+
 def _restore_meta(key, value):
     db.set_meta(key, "" if value is None else value)
 
@@ -2976,6 +3240,7 @@ for name, fn in [
     ("B2-L2/L4 次新+解禁", case_b2_flags_unlock),
     ("B2-资金流精确匹配", case_b2_fundflow_exact),
     ("CH-X 邮件渠道", case_channels_email),
+    ("CH-W 企业微信渠道", case_channels_wecom),
     ("M4 交易日历校验", case_m4_calendar),
     ("M4 日历降级兜底", case_m4_degraded),
     ("M4 调度器日历判定", case_m4_scheduler),

@@ -13,7 +13,7 @@ const state = {
   ffKind: "industry", ffPeriod: "即时", ff: null,
   holdings: null,
   recentStocks: loadRecentStocks(),
-  drawer: { open: false, origin: null, snapshot: null },
+  drawer: { open: false, origin: null, snapshot: null, historyPushed: false },
   quote: null, dailyAsOf: "",
 };
 
@@ -37,6 +37,16 @@ function dayLabel(d) {
   return `${d}（周${WEEK_CN[dt.getDay()]}）`;
 }
 function dayShort(d) { return d ? d.slice(5) : "--"; }
+function localDayStr(dt = new Date()) {
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${dt.getFullYear()}-${m}-${d}`;
+}
+function pushMsgDay(msg) {
+  const p = (msg && msg.payload) || {};
+  return String(p.trade_date || (msg && msg.trade_date)
+    || (msg && msg.generated_at) || p.generated_at || "").slice(0, 10);
+}
 
 /* ================= 行情 / 日线 双时间口径（契约 v1.6.0 §2） ================= */
 const QUOTE_SESSIONS = ["midday", "close", "prev_close"];
@@ -265,14 +275,24 @@ async function fetchWithAuth(url, opts = {}) {
   if ((await authErrorCode(retry)) === "AUTH_INVALID") clearAuthToken();
   return retry;
 }
-async function api(url, opts = {}) {
+async function apiResult(url, opts = {}) {
   const res = await fetchWithAuth(url, Object.assign({ headers: { "Content-Type": "application/json" } }, opts));
-  if (!res.ok) {
-    let msg = res.status + " " + res.statusText;
-    try { const j = await res.json(); msg = j.detail || msg; } catch (e) {}
-    throw new Error(msg);
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  return { res, status: res.status, ok: res.ok, data };
+}
+async function api(url, opts = {}) {
+  const r = await apiResult(url, opts);
+  if (!r.ok) {
+    const d = (r.data && typeof r.data === "object") ? r.data : {};
+    const err = new Error(d.detail || (r.status + " " + r.res.statusText));
+    err.status = r.status;
+    err.code = d.code || "";
+    err.field = d.field || "";
+    err.detail = d.detail || "";
+    throw err;
   }
-  return res.json();
+  return r.data;
 }
 function post(url, body) {
   return api(url, { method: "POST", body: JSON.stringify(body || {}) });
@@ -338,14 +358,33 @@ function pollRefresh() {
 }
 
 /* ================= 页签 ================= */
+const tabScrollTops = new Map();
+let activeTabName = "";
+function restoreTabScroll(name, y) {
+  let tries = 0;
+  const apply = () => {
+    if (activeTabName !== name) return;
+    window.scrollTo(0, y);
+    if (tries++ < 2) setTimeout(apply, 120);
+  };
+  requestAnimationFrame(apply);
+}
 function activateTab(name) {
   const tab = document.querySelector(`.tab[data-tab="${name}"]`);
   if (!tab) return false;
+  const prev = activeTabName || (document.querySelector(".tab.active")?.dataset.tab || "");
+  const changed = !!prev && prev !== name;
+  if (changed) tabScrollTops.set(prev, window.scrollY);
   $$(".tab").forEach(x => x.classList.remove("active"));
   $$(".page").forEach(x => x.classList.remove("active"));
   tab.classList.add("active");
   const page = $("#tab-" + name);
   if (page) page.classList.add("active");
+  activeTabName = name;
+  if (changed) {
+    const y = tabScrollTops.get(name) || 0;
+    restoreTabScroll(name, y);
+  }
   if (name === "signals") { loadSignals(); loadPushCard("postmarket"); }
   if (name === "premarket") { loadPremarket(); loadPushCard("premarket"); }
   if (name === "push") loadPush();
@@ -944,6 +983,13 @@ function describeCodeSource(link) {
   if (link.closest("#boardTable")) return "板块热点";
   return "列表";
 }
+const DRAWER_HISTORY_KEY = "__ashareStockDrawer";
+function pushDrawerHistory() {
+  try {
+    history.pushState({ ...(history.state || {}), [DRAWER_HISTORY_KEY]: true }, "", location.href);
+    state.drawer.historyPushed = true;
+  } catch (e) { /* 隐私模式等禁用 History API 时保持可用 */ }
+}
 function openStockDrawer(code, opts = {}) {
   code = String(code || "").trim();
   if (!/^\d{6}$/.test(code)) { toast("请输入 6 位股票代码", true); return; }
@@ -952,6 +998,7 @@ function openStockDrawer(code, opts = {}) {
   if (!state.drawer.open) {
     state.drawer.snapshot = captureScroll();
     state.drawer.origin = opts.origin || null;
+    pushDrawerHistory();
   } else if (opts.origin) {
     state.drawer.origin = opts.origin;
   }
@@ -972,20 +1019,29 @@ function openStockDrawer(code, opts = {}) {
     if (btn) btn.focus({ preventScroll: true });
   }, 30);
 }
-function closeStockDrawer() {
+function closeStockDrawer(opts = {}) {
   const drawer = $("#stockDrawer");
   if (!drawer || !state.drawer.open) return;
   const origin = state.drawer.origin;
   const snap = state.drawer.snapshot;
+  const popHistory = !opts.fromHistory && state.drawer.historyPushed;
   state.drawer.open = false;
   state.drawer.origin = null;
   state.drawer.snapshot = null;
+  state.drawer.historyPushed = false;
   drawer.classList.add("hidden");
   drawer.setAttribute("aria-hidden", "true");
   document.body.classList.remove("drawer-open");
   restoreScroll(snap);
+  setTimeout(() => { if (!state.drawer.open) restoreScroll(snap); }, 80);
   if (origin) flashOrigin(origin);
+  if (popHistory) {
+    try { history.back(); } catch (e) { /* History API 不可用时忽略 */ }
+  }
 }
+window.addEventListener("popstate", () => {
+  if (state.drawer.open) closeStockDrawer({ fromHistory: true });
+});
 function flashOrigin(origin) {
   let el = origin && origin.el;
   if (!el || !el.isConnected) {
@@ -1822,13 +1878,22 @@ function renderPushOutcomeStats() {
   const o = pushState.outcomes;
   const buckets = Array.isArray(o.buckets) ? o.buckets : [];
   if (!o.loaded) { box.innerHTML = `<div class="empty">加载中…</div>`; return; }
-  if (!buckets.length) { box.innerHTML = `<div class="empty">暂无样本</div>`; return; }
+  const settled = buckets.reduce((n, b) => n + (Number(b.samples) || 0), 0);
+  if (!buckets.length || settled === 0) {
+    const scope = o.window ? `近 ${o.window} 个交易日` : "全部样本";
+    const pending = Number(o.pending);
+    const pendingText = Number.isFinite(pending) && pending > 0 ? `；待结算 ${pending} 笔` : "";
+    box.innerHTML = `<div class="empty push-outcome-empty">${escHtml(scope)}暂无已结算样本（T+1 开盘进场、持有期满结算）${escHtml(pendingText)}</div>`;
+    return;
+  }
   box.innerHTML = buckets.map(b => {
     const key = String(b.bucket || "").toLowerCase();
     const label = PUSH_OUTCOME_BUCKET_LABEL[key] || b.bucket || "—";
     const rate = b.win_rate;
     const nullRate = rate === null || rate === undefined;
-    const display = b.display || (nullRate ? "暂无样本" : `${rate}%`);
+    const samples = Number(b.samples) || 0;
+    const display = samples === 0 ? "未到结算日"
+      : (b.display || (nullRate ? "样本不足" : `${rate}%`));
     const sub = nullRate ? "" : `<div class="po-sub">${pushNumText(b.samples, 0)} 笔 / ${pushNumText(b.wins, 0)} 胜</div>`;
     return `<div class="push-outcome-card" data-bucket="${escHtml(key)}" data-rate="${nullRate ? "null" : escHtml(rate)}">
       <div class="po-label">${escHtml(label)}</div>
@@ -1837,16 +1902,28 @@ function renderPushOutcomeStats() {
     </div>`;
   }).join("");
 }
+async function loadPendingOutcomeCount() {
+  const total = status => pushCall(PUSH_API.outcomesList, { param: `status=${status}&page_size=1` })
+    .then(d => Number(d.total) || 0).catch(() => 0);
+  try {
+    const [filled, pending] = await Promise.all([total("filled"), total("pending")]);
+    return filled + pending;
+  } catch (e) { return null; }
+}
 async function loadPushOutcomeSummary() {
   const box = $("#pushOutcomeStats");
   if (box) box.innerHTML = `<div class="empty">加载中…</div>`;
   try {
-    const d = await pushCall(PUSH_API.outcomesSummary, { param: pushState.outcomes.window });
+    const [d, pending] = await Promise.all([
+      pushCall(PUSH_API.outcomesSummary, { param: pushState.outcomes.window }),
+      loadPendingOutcomeCount(),
+    ]);
     pushState.outcomes = {
       window: pushState.outcomes.window,
       buckets: Array.isArray(d.buckets) ? d.buckets : [],
       cutoff: d.cutoff || null,
       fee_bps: d.fee_bps,
+      pending,
       loaded: true,
     };
     renderPushOutcomeStats();
@@ -2537,8 +2614,23 @@ function renderPushCard(msg) {
 function renderTodayConclusion() {
   const box = $("#todayConclusion");
   if (!box) return;
-  const msg = pushState.latest.postmarket || pushState.latest.premarket;
-  if (!msg || !msg.id) {
+  const today = localDayStr();
+  const isPublished = m => !!(m && m.id && m.status === "published");
+  const pm = pushState.latest.postmarket;
+  const md = pushState.latest.midday;
+  const pre = pushState.latest.premarket;
+  let msg = null;
+  let relation = "";
+  if (isPublished(pm) && pushMsgDay(pm) === today) {
+    msg = pm; relation = "today";
+  } else if (isPublished(md) && pushMsgDay(md) === today) {
+    msg = md; relation = "today";
+  } else if (isPublished(pm)) {
+    msg = pm; relation = "recent";
+  } else if (isPublished(pre)) {
+    msg = pre; relation = "recent";
+  }
+  if (!msg) {
     box.innerHTML = `<div class="tc-head"><b>今日结论</b><span class="pc-actions">
         <button class="btn tiny ghost" data-goto-tab="push">打开推送</button></span></div>
       <div class="empty">今日暂无已发布推送，可先到「推送」查看历史消息。</div>`;
@@ -2552,7 +2644,9 @@ function renderTodayConclusion() {
   const tc = pushTierCounts(p);
   const kind = p.kind || msg.kind;
   const kindLabel = PUSH_KIND_LABEL[kind] || "推送";
-  const bits = [`${p.trade_date || msg.trade_date || ""} ${kindLabel}`];
+  const day = pushMsgDay(msg);
+  const title = relation === "today" ? "今日结论" : `最近一次 ${dayShort(day)} ${kindLabel}`;
+  const bits = [`${day} ${kindLabel}`];
   if (tc.A !== null || tc.B !== null) {
     bits.push(`A ${tc.A === null ? "—" : tc.A} 只 / B ${tc.B === null ? "—" : tc.B} 只（日线）`);
   }
@@ -2562,8 +2656,8 @@ function renderTodayConclusion() {
   const summary = h.text || msg.summary || "";
   const chips = items.slice(0, 3).map((it, i) => `<span class="pcc-dir"><b>${escHtml(it.rank || i + 1)}</b>${escHtml(it.industry || "行业缺失")}${pushNum(it.limit_up_count) !== null ? `<i>${pushNumText(it.limit_up_count, 0)} 家涨停</i>` : ""}</span>`).join("");
   box.innerHTML = `<div class="tc-head">
-      <span class="tag ${kind === "premarket" ? "warn" : "s2"}">${kindLabel}</span>
-      <b>今日结论</b>
+      <span class="tag ${kind === "premarket" ? "warn" : (kind === "midday" ? "s3" : "s2")}">${kindLabel}</span>
+      <b>${escHtml(title)}</b>
       <span class="muted small">${escHtml(msg.generated_at || "")}</span>
       <span class="pc-actions">
         <button class="btn tiny ghost" data-goto-tab="push">打开推送</button>
@@ -2751,60 +2845,731 @@ document.addEventListener("click", e => {
 });
 
 /* ================= 持仓与自选 ================= */
+const HOLD_COLS = 18;
+/* 持仓 v2 本地 UI 状态：编辑中的标的、展开的明细、编辑中的单笔、行内错误、后端能力探测 */
+const holdUI = {
+  v2: null, editingId: null, expanded: new Set(), lotEditId: null,
+  rowErr: {}, lotErr: {},
+};
+function holdItem(id) {
+  return ((state.holdings && state.holdings.items) || []).find(x => String(x.id) === String(id)) || null;
+}
+function holdLotCount(x) {
+  if (x.lot_count !== null && x.lot_count !== undefined) return Number(x.lot_count);
+  return Array.isArray(x.lots) ? x.lots.length : 0;
+}
+function holdIsMulti(x) { return holdLotCount(x) >= 2; }
+
 async function loadHoldings() {
   try {
     const r = await api("/api/portfolio");
     state.holdings = r;
-    $("#holdSummary").textContent = `持仓 ${r.holds} ｜ 自选 ${r.watches} ｜ 触发提醒 ${r.alerts}`;
-    $("#holdCaliber").textContent = `口径：${r.caliber} ｜ 数据日期 ${r.as_of || "-"}`;
-    const alerts = [];
-    (r.items || []).forEach(x => (x.triggers || []).forEach(t => alerts.push(
-      `<div class="hint"><b>${x.code} ${x.name || ""}</b><span>[${t.action}] ${t.type}：${t.detail}</span></div>`)));
-    $("#holdAlerts").innerHTML = alerts.length
-      ? `<div class="hint-title">今日触发提醒（${alerts.length} 条）</div>` + alerts.join("") : "";
-    const body = $("#holdTable tbody");
-    if (!(r.items || []).length) {
-      body.innerHTML = `<tr><td colspan="12" class="empty">尚未添加持仓或自选</td></tr>`;
-      return;
-    }
-    body.innerHTML = r.items.map(x => {
-      const trig = (x.triggers || []).map(t =>
-        `<span class="trigger ${t.level === "warn" ? "warn" : ""}">${t.type} · ${t.action}</span>`).join("")
-        || `<span class="muted small">无触发</span>`;
-      return `<tr class="${x.triggers && x.triggers.length ? "alert-row" : ""}">
-        <td><a class="code-link" data-code="${x.code}">${x.code}</a></td>
-        <td>${x.name || ""}</td>
-        <td class="mono">${fmt(x.price)}</td>
-        <td class="mono ${pctClass(x.pct_chg)}">${fmt(x.pct_chg, 2, "%")}</td>
-        <td class="mono">${x.cost ? fmt(x.cost) : '<span class="muted">--</span>'}</td>
-        <td class="mono ${pctClass(x.pnl_pct)}">${x.pnl_pct === null || x.pnl_pct === undefined ? "--" : fmt(x.pnl_pct, 2, "%")}</td>
-        <td class="mono">${fmt(x.ma3)}</td>
-        <td class="mono">${fmt(x.ma21)}</td>
-        <td class="mono">${x.limit_low ? fmt(x.limit_low) : "--"}
-          <div class="muted small">${x.limit_day || ""}</div></td>
-        <td style="text-align:left;white-space:normal">${trig}${x.error ? `<div class="muted small">${x.error}</div>` : ""}</td>
-        <td class="muted small">${x.note || ""}</td>
-        <td><button class="btn tiny ghost hold-del" data-id="${x.id}">移除</button></td>
-      </tr>`;
-    }).join("");
+    if (!Array.isArray(r.items)) r.items = [];
+    // 契约 §14.1 步骤 6：GET 必须内联 lots 与 portfolio_total，才算 v2 后端
+    holdUI.v2 = r.items.every(x => Array.isArray(x.lots))
+      && Object.prototype.hasOwnProperty.call(r, "portfolio_total");
+    holdUI.editingId = null; holdUI.lotEditId = null; holdUI.rowErr = {}; holdUI.lotErr = {};
+    const keep = new Set(r.items.map(x => String(x.id)));
+    Array.from(holdUI.expanded).forEach(id => { if (!keep.has(String(id))) holdUI.expanded.delete(id); });
+    renderHoldSummary();
+    renderHoldAlerts();
+    renderHoldTable();
+    renderHoldApiHint();
+    $("#holdCaliber").textContent = `口径：${r.caliber || "-"} ｜ 数据日期 ${r.as_of || "-"}`;
   } catch (e) { toast("持仓加载失败：" + e.message, true); }
 }
 
-$("#btnHoldAdd").addEventListener("click", async () => {
-  const code = $("#holdCode").value.trim();
-  if (!/^\d{6}$/.test(code)) { toast("请输入 6 位股票代码", true); return; }
-  try {
-    await post("/api/portfolio", {
-      code,
-      cost: $("#holdCost").value || null,
-      shares: $("#holdShares").value || null,
-      note: $("#holdNote").value || null,
+function renderHoldSummary() {
+  const r = state.holdings || {};
+  const items = r.items || [];
+  $("#holdSummary").textContent =
+    `持仓 ${r.holds == null ? items.filter(x => x.kind === "hold").length : r.holds}`
+    + ` ｜ 自选 ${r.watches == null ? items.filter(x => x.kind !== "hold").length : r.watches}`
+    + ` ｜ 触发提醒 ${r.alerts == null ? 0 : r.alerts}`;
+  const t = r.portfolio_total;
+  const el = $("#holdTotal");
+  if (!t) {
+    el.textContent = "组合合计 --";
+    el.title = "组合合计由持仓 v2 后端实时派生（契约 §5.2 portfolio_total）";
+    return;
+  }
+  const pnl = t.pnl_amount == null ? "--" : fmt(t.pnl_amount);
+  const pct = t.pnl_pct == null ? "--" : fmt(t.pnl_pct, 2, "%");
+  el.textContent = `组合市值 ${t.market_value == null ? "--" : fmt(t.market_value)} ｜ 浮盈 ${pnl}（${pct}）`;
+  el.title = `组合合计：仓位占比分母=${t.weight_basis || "market_value"}，覆盖 ${t.covered_items == null ? "-" : t.covered_items} 只`;
+}
+
+function renderHoldAlerts() {
+  const alerts = [];
+  ((state.holdings && state.holdings.items) || []).forEach(x => (x.triggers || []).forEach(t => alerts.push(
+    `<div class="hint"><b>${escHtml(x.code)} ${escHtml(x.name || "")}</b><span>[${escHtml(t.action)}] `
+    + `${escHtml(t.type)}：${escHtml(t.detail)}</span></div>`)));
+  $("#holdAlerts").innerHTML = alerts.length
+    ? `<div class="hint-title">今日触发提醒（${alerts.length} 条）</div>` + alerts.join("") : "";
+}
+
+function renderHoldApiHint() {
+  const el = $("#holdApiHint");
+  const btn = $("#btnHoldAdd");
+  if (!el) return;
+  if (btn) {
+    btn.disabled = !holdUI.v2;
+    btn.title = holdUI.v2 ? "" : "后端未升级到持仓 v2，暂不能新增（避免旧 POST 的空值覆盖）";
+  }
+  if (holdUI.v2) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+  el.innerHTML = "<b>只读模式</b>：当前后端未返回 <span class=\"mono\">lots / portfolio_total</span>"
+    + "（仍是 r11-final），没有 PATCH 与明细接口。为避免保存失败或整行覆盖，本页的编辑、明细与新增暂不启用；"
+    + "后端按契约 §14.1 上线后自动恢复。";
+  el.classList.remove("hidden");
+}
+
+function renderHoldTable() {
+  const table = $("#holdTable");
+  table.querySelectorAll("tbody").forEach(t => t.remove());
+  const items = (state.holdings && state.holdings.items) || [];
+  if (!items.length) {
+    const tb = document.createElement("tbody");
+    tb.innerHTML = `<tr><td colspan="${HOLD_COLS}" class="empty">尚未添加持仓或自选</td></tr>`;
+    table.appendChild(tb);
+    return;
+  }
+  items.forEach(x => table.appendChild(buildHoldGroup(x)));
+}
+
+function buildHoldGroup(x) {
+  const tb = document.createElement("tbody");
+  tb.className = "hold-group";
+  tb.dataset.hid = String(x.id);
+  tb.innerHTML = holdGroupRows(x);
+  return tb;
+}
+function holdGroupRows(x) {
+  let html = holdMainRow(x);
+  if (holdUI.editingId === x.id) html += holdEditRow(x);
+  if (holdUI.expanded.has(x.id)) html += holdLotsRow(x);
+  return html;
+}
+function rerenderHoldGroup(id) {
+  const g = $(`#holdTable tbody.hold-group[data-hid="${id}"]`);
+  const x = holdItem(id);
+  if (!g || !x) { renderHoldTable(); return; }
+  g.innerHTML = holdGroupRows(x);
+}
+function flashHoldRow(id) {
+  const row = $(`#holdTable tr.hold-row[data-hid="${id}"]`);
+  if (!row) return;
+  row.classList.add("seen-highlight");
+  setTimeout(() => row.classList.remove("seen-highlight"), 2000);
+}
+
+function holdTargetHtml(x) {
+  const out = [];
+  if (x.take_profit_price !== null && x.take_profit_price !== undefined) {
+    out.push(`<span class="target tp${x.hit_take_profit ? " hit" : ""}" title="止盈价 ${fmt(x.take_profit_price)}">`
+      + `止盈 ${fmt(x.take_profit_price)}${x.hit_take_profit ? " · 已到" : ""}</span>`);
+  }
+  if (x.stop_loss_price !== null && x.stop_loss_price !== undefined) {
+    out.push(`<span class="target sl${x.hit_stop_loss ? " hit" : ""}" title="止损价 ${fmt(x.stop_loss_price)}">`
+      + `止损 ${fmt(x.stop_loss_price)}${x.hit_stop_loss ? " · 已到" : ""}</span>`);
+  }
+  return out.length ? `<div class="target-list">${out.join("")}</div>` : '<span class="muted">--</span>';
+}
+function holdDaysText(x) {
+  if (x.hold_days === null || x.hold_days === undefined) return "--";
+  const partial = x.hold_days_partial
+    ? '<span class="partial-tag" title="存在未填买入日期的笔，实际天数可能更长">≥</span>' : "";
+  return `${x.hold_days} 天${partial}`;
+}
+
+function holdMainRow(x) {
+  const lotCount = holdLotCount(x);
+  const isHold = x.kind ? x.kind === "hold" : lotCount > 0;
+  const cost = (x.avg_cost !== null && x.avg_cost !== undefined) ? x.avg_cost : x.cost;
+  const editing = holdUI.editingId === x.id;
+  const expanded = holdUI.expanded.has(x.id);
+  const trig = (x.triggers || []).map(t =>
+    `<span class="trigger ${t.level === "warn" ? "warn" : ""}" title="${escHtml(t.detail || "")}">`
+    + `${escHtml(t.type)} · ${escHtml(t.action)}</span>`).join("")
+    || '<span class="muted small">无触发</span>';
+  const ops = [];
+  if (holdUI.v2) {
+    ops.push(`<button class="btn tiny ghost hold-edit" data-id="${x.id}">${editing ? "编辑中" : "编辑"}</button>`);
+    ops.push(`<button class="btn tiny ghost hold-expand" data-id="${x.id}" aria-expanded="${expanded}">`
+      + `明细${lotCount ? "·" + lotCount : ""}</button>`);
+  }
+  ops.push(`<button class="btn tiny ghost hold-del" data-id="${x.id}">移除</button>`);
+  return `<tr class="hold-row${x.triggers && x.triggers.length ? " alert-row" : ""}${editing ? " editing" : ""}"
+      data-hid="${x.id}" data-code="${escHtml(x.code)}">
+    <td class="mono"><a class="code-link" data-code="${escHtml(x.code)}">${escHtml(x.code)}</a>${isHold ? "" : '<span class="kind-tag">自选</span>'}</td>
+    <td>${escHtml(x.name || "")}</td>
+    <td class="mono">${fmt(x.price)}</td>
+    <td class="mono ${pctClass(x.pct_chg)}">${fmt(x.pct_chg, 2, "%")}</td>
+    <td class="mono">${cost === null || cost === undefined ? '<span class="muted">--</span>' : fmt(cost)}${lotCount >= 2 ? `<span class="lot-badge" title="多笔买入（${lotCount} 笔），按股数加权">${lotCount}笔</span>` : ""}</td>
+    <td class="mono">${x.shares === null || x.shares === undefined ? "--" : fmt(x.shares, 0)}</td>
+    <td class="mono">${x.position_value === null || x.position_value === undefined ? "--" : fmt(x.position_value)}</td>
+    <td class="mono ${pctClass(x.pnl_amount)}">${x.pnl_amount === null || x.pnl_amount === undefined ? "--" : fmt(x.pnl_amount)}${x.pnl_partial ? '<span class="partial-tag" title="部分股数未录成本，未计入浮盈">部分</span>' : ""}</td>
+    <td class="mono ${pctClass(x.pnl_pct)}">${x.pnl_pct === null || x.pnl_pct === undefined ? "--" : fmt(x.pnl_pct, 2, "%")}</td>
+    <td class="mono" data-cell="weight">${x.weight_pct === null || x.weight_pct === undefined ? "--" : fmt(x.weight_pct, 2, "%")}</td>
+    <td class="mono">${holdDaysText(x)}</td>
+    <td class="target-cell">${holdTargetHtml(x)}</td>
+    <td class="mono">${fmt(x.ma3)}</td>
+    <td class="mono">${fmt(x.ma21)}</td>
+    <td class="mono">${x.limit_low === null || x.limit_low === undefined ? "--" : fmt(x.limit_low)}
+      <div class="muted small">${escHtml(x.limit_day || "")}</div></td>
+    <td class="trig-cell">${trig}${x.error ? `<div class="muted small">${escHtml(x.error)}</div>` : ""}</td>
+    <td class="muted small note-cell">${escHtml(x.note || "")}</td>
+    <td class="hold-ops">${ops.join("")}</td>
+  </tr>`;
+}
+
+function holdEditRow(x) {
+  const lots = Array.isArray(x.lots) ? x.lots : [];
+  const multi = holdIsMulti(x);
+  const lot0 = lots[0] || {};
+  const cost = (x.avg_cost !== null && x.avg_cost !== undefined) ? x.avg_cost : x.cost;
+  const err = holdUI.rowErr[x.id];
+  const ro = multi ? ' readonly aria-readonly="true"' : "";
+  return `<tr class="hold-edit-row" data-hid="${x.id}"><td colspan="${HOLD_COLS}">
+    <form class="hold-edit-form" data-hid="${x.id}">
+      <div class="he-line">
+        <label>成本价 <input data-f="cost" type="number" step="0.01" min="0" inputmode="decimal"
+          value="${cost === null || cost === undefined ? "" : cost}"${ro}></label>
+        <label>股数 <input data-f="shares" type="number" step="1" min="0" inputmode="numeric"
+          value="${x.shares === null || x.shares === undefined ? "" : x.shares}"${ro}></label>
+        <label class="grow">备注 <input data-f="note" maxlength="60" value="${escHtml(x.note || "")}"
+          placeholder="打板 / 低吸 / 接力"></label>
+      </div>
+      <div class="he-line">
+        <label>买入日期 <input data-f="buy_date" type="date" value="${escHtml(lot0.buy_date || "")}"${ro}></label>
+        <label>止盈价 <input data-f="take_profit_price" type="number" step="0.01" min="0" inputmode="decimal"
+          value="${x.take_profit_price === null || x.take_profit_price === undefined ? "" : x.take_profit_price}"></label>
+        <label>止损价 <input data-f="stop_loss_price" type="number" step="0.01" min="0" inputmode="decimal"
+          value="${x.stop_loss_price === null || x.stop_loss_price === undefined ? "" : x.stop_loss_price}"></label>
+        <span class="he-actions">
+          <button class="btn tiny primary" data-act="hold-save" data-id="${x.id}">保存</button>
+          <button class="btn tiny ghost" data-act="hold-cancel" data-id="${x.id}">取消</button>
+        </span>
+      </div>
+      <div class="he-hint">${multi
+        ? "该标的有 " + holdLotCount(x) + " 笔买入：成本价 / 股数 / 买入日期请在「明细」里逐笔修改（此处只读）。"
+        : "只提交改动过的字段；清空某项才会显式清除该项。Enter 保存，Esc 取消。"}</div>
+      ${err ? `<div class="hold-err" role="alert">${escHtml(err.msg)}</div>` : ""}
+    </form>
+  </td></tr>`;
+}
+
+function holdLotsRow(x) {
+  const lots = (Array.isArray(x.lots) ? x.lots.slice() : []).sort((a, b) => Number(a.id) - Number(b.id));
+  const rows = lots.map(l => {
+    if (holdUI.lotEditId === l.id) {
+      return `<tr class="lot-edit" data-lot="${l.id}">
+        <td><input data-lf="buy_date" type="date" value="${escHtml(l.buy_date || "")}"></td>
+        <td><input data-lf="price" type="number" step="0.01" min="0" inputmode="decimal" value="${l.price === null || l.price === undefined ? "" : l.price}"></td>
+        <td><input data-lf="shares" type="number" step="1" min="0" inputmode="numeric" value="${l.shares === null || l.shares === undefined ? "" : l.shares}"></td>
+        <td class="mono">${l.price != null && l.shares != null ? fmt(l.price * l.shares) : "--"}</td>
+        <td class="lot-ops">
+          <button class="btn tiny primary" data-act="lot-save" data-id="${x.id}" data-lot="${l.id}">保存</button>
+          <button class="btn tiny ghost" data-act="lot-cancel" data-id="${x.id}">取消</button>
+        </td>
+      </tr>`;
+    }
+    return `<tr data-lot="${l.id}">
+      <td>${l.buy_date ? escHtml(l.buy_date) : '<span class="muted">未填</span>'}</td>
+      <td class="mono">${l.price === null || l.price === undefined ? "--" : fmt(l.price)}</td>
+      <td class="mono">${l.shares === null || l.shares === undefined ? "--" : fmt(l.shares, 0)}</td>
+      <td class="mono">${l.price != null && l.shares != null ? fmt(l.price * l.shares) : "--"}</td>
+      <td class="lot-ops">
+        <button class="btn tiny ghost" data-act="lot-edit" data-id="${x.id}" data-lot="${l.id}">改</button>
+        <button class="btn tiny ghost" data-act="lot-del" data-id="${x.id}" data-lot="${l.id}">删</button>
+      </td>
+    </tr>`;
+  }).join("");
+  return `<tr class="hold-lots-row" data-hid="${x.id}"><td colspan="${HOLD_COLS}">
+    <div class="lots-box">
+      <div class="lots-head">
+        <b>买入明细（${lots.length} 笔）</b>
+        <span class="muted small">加权成本 ${(x.avg_cost === null || x.avg_cost === undefined) ? "--" : fmt(x.avg_cost)}
+          ｜ 合计股数 ${(x.shares === null || x.shares === undefined) ? "--" : fmt(x.shares, 0)}
+          ｜ 止盈/止损为标的级，不按笔设置</span>
+      </div>
+      <table class="lots-table">
+        <thead><tr><th>买入日期</th><th>成本价</th><th>股数</th><th>金额</th><th>操作</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="5" class="empty">暂无买入记录（自选）</td></tr>'}</tbody>
+      </table>
+      <div class="lot-add">
+        <input data-la="buy_date" type="date" title="买入日期">
+        <input data-la="price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="成本价">
+        <input data-la="shares" type="number" step="1" min="0" inputmode="numeric" placeholder="股数">
+        <button class="btn tiny primary" data-act="lot-add" data-id="${x.id}">追加一笔</button>
+      </div>
+      <div class="lot-err" role="alert"></div>
+    </div>
+  </td></tr>`;
+}
+
+/* ---------- 写请求：只发改动字段（契约 §14.2 三条铁律） ---------- */
+function holdPatchError(msg, field) {
+  const e = new Error(msg);
+  e.fieldErr = true;
+  e.field = field || "";
+  return e;
+}
+function buildHoldPatch(x, form) {
+  const lots = Array.isArray(x.lots) ? x.lots : [];
+  const multi = holdIsMulti(x);
+  const body = {};
+  const get = f => {
+    const el = form.querySelector(`[data-f="${f}"]`);
+    return el ? String(el.value).trim() : "";
+  };
+  const note = get("note");
+  const origNote = x.note == null ? "" : String(x.note);
+  if (note !== origNote) {
+    if (note.length > 50) throw holdPatchError("备注最多 50 字", "note");
+    body.note = note === "" ? null : note;
+  }
+  ["take_profit_price", "stop_loss_price"].forEach(k => {
+    const raw = get(k);
+    const orig = (x[k] === null || x[k] === undefined || x[k] === "") ? null : Number(x[k]);
+    if (raw === "") { if (orig !== null) body[k] = null; return; }
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) {
+      throw holdPatchError(k === "take_profit_price" ? "止盈价需大于 0" : "止损价需大于 0", k);
+    }
+    if (orig === null || Math.abs(orig - n) > 1e-9) body[k] = Math.round(n * 100) / 100;
+  });
+  const tp = ("take_profit_price" in body) ? body.take_profit_price
+    : (x.take_profit_price == null ? null : Number(x.take_profit_price));
+  const sl = ("stop_loss_price" in body) ? body.stop_loss_price
+    : (x.stop_loss_price == null ? null : Number(x.stop_loss_price));
+  if (tp !== null && sl !== null && tp <= sl) throw holdPatchError("止盈价需大于止损价", "take_profit_price");
+  if (multi) return body;   // 多笔：成本/股数/日期禁发，否则后端 409
+  const rawCost = get("cost");
+  const origCost = (x.avg_cost === null || x.avg_cost === undefined)
+    ? (x.cost === null || x.cost === undefined ? null : Number(x.cost)) : Number(x.avg_cost);
+  if (rawCost === "") { if (origCost !== null) body.cost = null; }
+  else {
+    const n = Number(rawCost);
+    if (!Number.isFinite(n) || n <= 0) throw holdPatchError("成本价需大于 0，最多 2 位小数", "cost");
+    if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) throw holdPatchError("成本价最多 2 位小数", "cost");
+    if (origCost === null || Math.abs(origCost - n) > 1e-9) body.cost = Math.round(n * 100) / 100;
+  }
+  const rawShares = get("shares");
+  const origShares = (x.shares === null || x.shares === undefined) ? null : Number(x.shares);
+  if (rawShares === "") { if (origShares !== null) body.shares = null; }
+  else {
+    const n = Number(rawShares);
+    if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) throw holdPatchError("股数需为正整数", "shares");
+    if (origShares === null || origShares !== n) body.shares = n;
+  }
+  const rawDate = get("buy_date");
+  const origDate = (lots[0] && lots[0].buy_date) || "";
+  if (rawDate !== origDate) {
+    if (rawDate && rawDate > localDayStr()) throw holdPatchError("买入日期不合法，且不能晚于今天", "buy_date");
+    body.buy_date = rawDate === "" ? null : rawDate;
+  }
+  return body;
+}
+
+function applyHoldResult(data) {
+  const item = data && data.item;
+  if (!item || !state.holdings) return;
+  const items = state.holdings.items || (state.holdings.items = []);
+  const idx = items.findIndex(x => String(x.id) === String(item.id));
+  if (idx >= 0) items[idx] = item; else items.push(item);
+  if (data.totals) {
+    state.holdings.portfolio_total = data.totals;
+    const mv = Number(data.totals.market_value);
+    items.forEach(x => {
+      if (x === item) return;   // 服务端已按同一分母算好
+      x.weight_pct = (x.position_value != null && Number.isFinite(mv) && mv > 0)
+        ? Math.round(x.position_value / mv * 10000) / 100 : null;
     });
-    $("#holdCode").value = ""; $("#holdCost").value = ""; $("#holdShares").value = ""; $("#holdNote").value = "";
-    toast("已加入持仓/自选");
+  }
+  state.holdings.holds = items.filter(x => x.kind === "hold").length;
+  state.holdings.watches = items.filter(x => x.kind !== "hold").length;
+  renderHoldSummary();
+  renderHoldAlerts();
+  if (!$(`#holdTable tbody.hold-group[data-hid="${item.id}"]`)) renderHoldTable();
+  else rerenderHoldGroup(item.id);
+  // 其它行的仓位占比随分母变化，逐格更新（不整表重渲染）
+  items.forEach(x => {
+    const cell = $(`#holdTable tbody.hold-group[data-hid="${x.id}"] [data-cell="weight"]`);
+    if (cell) cell.innerHTML = x.weight_pct == null ? "--" : fmt(x.weight_pct, 2, "%");
+  });
+}
+
+function holdErrorText(r) {
+  const d = (r.data && typeof r.data === "object") ? r.data : {};
+  return { code: d.code || "", detail: d.detail || "", field: d.field || "" };
+}
+function handleHoldWriteError(r, id, scope) {
+  const { code, detail, field } = holdErrorText(r);
+  const msg = detail || `保存失败（HTTP ${r.status}）`;
+  if (r.status === 400) {
+    if (code === "EMPTY_PATCH" || code === "UNKNOWN_FIELD") {
+      toast("保存失败，请刷新重试", true);
+      return;
+    }
+    if (scope === "lot") { holdSetLotErr(id, msg); toast(msg, true); return; }
+    // 400：保持编辑态与已填内容，只额外显示行内红字（契约 §14.4）
+    const form = $(`#holdTable tbody.hold-group[data-hid="${id}"] .hold-edit-form`);
+    const typed = form ? holdFormValues(form) : null;
+    holdUI.rowErr[id] = { msg, field };
+    rerenderHoldGroup(id);
+    if (typed) holdRestoreValues(id, typed);
+    toast(msg, true);
+    return;
+  }
+  if (r.status === 404) {
+    toast(`${msg || "条目不存在，可能已被移除"}，已重新拉取`, true);
     loadHoldings();
-  } catch (e) { toast(e.message, true); }
+    return;
+  }
+  if (r.status === 409 && code === "PORTFOLIO_MULTI_LOT") {
+    toast(msg || "该股票有多笔买入，请展开明细逐笔修改", true);
+    holdUI.expanded.add(id);
+    // 不重建表单：已填内容必须保留，只把成本/股数/日期改只读并补出明细
+    const g = $(`#holdTable tbody.hold-group[data-hid="${id}"]`);
+    if (g) {
+      g.querySelectorAll('.hold-edit-form [data-f="cost"], .hold-edit-form [data-f="shares"], .hold-edit-form [data-f="buy_date"]')
+        .forEach(el => { el.readOnly = true; el.setAttribute("aria-readonly", "true"); });
+      const hint = g.querySelector(".hold-edit-form .he-hint");
+      if (hint) hint.textContent = "该股票有多笔买入：成本价 / 股数 / 买入日期请在「明细」里逐笔修改（此处只读）。";
+      if (!g.querySelector(".hold-lots-row")) g.insertAdjacentHTML("beforeend", holdLotsRow(holdItem(id)));
+    }
+    return;
+  }
+  if (r.status === 409 && code === "PORTFOLIO_EXISTS") {
+    toast(msg || "该股票已在列表中，请点该行「编辑」修改", true);
+    flashHoldRow(id);
+    return;
+  }
+  toast(detail || "保存失败，请重试", true);
+}
+
+function holdSetBusy(scopeEl, busy) {
+  if (!scopeEl) return;
+  scopeEl.querySelectorAll("button").forEach(b => { b.disabled = !!busy; });
+}
+
+async function saveHoldRow(id) {
+  const x = holdItem(id);
+  const g = $(`#holdTable tbody.hold-group[data-hid="${id}"]`);
+  const form = g && g.querySelector(".hold-edit-form");
+  if (!x || !form) return;
+  let body;
+  try { body = buildHoldPatch(x, form); }
+  catch (e) {
+    if (e.fieldErr) {
+      holdUI.rowErr[id] = { msg: e.message, field: e.field };
+      const keepVals = holdFormValues(form);
+      rerenderHoldGroup(id);
+      holdRestoreValues(id, keepVals);
+      return;
+    }
+    toast(e.message, true);
+    return;
+  }
+  if (!Object.keys(body).length) {
+    holdUI.rowErr[id] = { msg: "没有需要保存的字段（未做任何改动）", field: "" };
+    rerenderHoldGroup(id);
+    return;
+  }
+  holdSetBusy(form, true);
+  const r = await apiResult(`/api/portfolio/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+  if (r.ok && r.data && r.data.item) {
+    holdUI.editingId = null;
+    delete holdUI.rowErr[id];
+    applyHoldResult(r.data);
+    toast("已保存");
+    flashHoldRow(id);
+    return;
+  }
+  handleHoldWriteError(r, id, "row");
+}
+function holdFormValues(form) {
+  const out = {};
+  form.querySelectorAll("[data-f]").forEach(el => { out[el.dataset.f] = el.value; });
+  return out;
+}
+function holdRestoreValues(id, vals) {
+  const form = $(`#holdTable tbody.hold-group[data-hid="${id}"] .hold-edit-form`);
+  if (!form) return;
+  Object.keys(vals).forEach(f => {
+    const el = form.querySelector(`[data-f="${f}"]`);
+    if (el) el.value = vals[f];
+  });
+  const err = holdUI.rowErr[id];
+  if (err && err.field) {
+    const el = form.querySelector(`[data-f="${err.field}"]`);
+    if (el && el.focus) el.focus();
+  }
+}
+
+function holdSetLotErr(id, msg) {
+  holdUI.lotErr[id] = { msg };
+  const el = $(`#holdTable tbody.hold-group[data-hid="${id}"] .lot-err`);
+  if (el) el.textContent = msg;
+}
+
+async function saveHoldLot(id, lotId) {
+  const g = $(`#holdTable tbody.hold-group[data-hid="${id}"]`);
+  const tr = g && g.querySelector(`tr.lot-edit[data-lot="${lotId}"]`);
+  const x = holdItem(id);
+  if (!tr || !x) return;
+  const lot = (x.lots || []).find(l => String(l.id) === String(lotId)) || {};
+  const body = {};
+  const get = f => {
+    const el = tr.querySelector(`[data-lf="${f}"]`);
+    return el ? String(el.value).trim() : "";
+  };
+  try {
+    const rawPrice = get("price");
+    const origPrice = (lot.price === null || lot.price === undefined) ? null : Number(lot.price);
+    if (rawPrice === "") { if (origPrice !== null) body.price = null; }
+    else {
+      const n = Number(rawPrice);
+      if (!Number.isFinite(n) || n <= 0) throw holdPatchError("成本价需大于 0，最多 2 位小数", "price");
+      if (origPrice === null || Math.abs(origPrice - n) > 1e-9) body.price = Math.round(n * 100) / 100;
+    }
+    const rawShares = get("shares");
+    const origShares = (lot.shares === null || lot.shares === undefined) ? null : Number(lot.shares);
+    if (rawShares === "") { if (origShares !== null) body.shares = null; }
+    else {
+      const n = Number(rawShares);
+      if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) throw holdPatchError("股数需为正整数", "shares");
+      if (origShares !== n) body.shares = n;
+    }
+    const rawDate = get("buy_date");
+    const origDate = lot.buy_date || "";
+    if (rawDate !== origDate) {
+      if (rawDate && rawDate > localDayStr()) throw holdPatchError("买入日期不合法，且不能晚于今天", "buy_date");
+      body.buy_date = rawDate === "" ? null : rawDate;
+    }
+  } catch (e) {
+    holdSetLotErr(id, e.message);
+    return;
+  }
+  if (!Object.keys(body).length) { holdSetLotErr(id, "没有需要保存的字段（未做任何改动）"); return; }
+  holdSetBusy(tr, true);
+  const r = await apiResult(`/api/portfolio/${id}/lots/${lotId}`, { method: "PATCH", body: JSON.stringify(body) });
+  if (r.ok && r.data && r.data.item) {
+    holdUI.lotEditId = null;
+    delete holdUI.lotErr[id];
+    applyHoldResult(r.data);
+    toast("该笔已保存");
+    return;
+  }
+  handleHoldWriteError(r, id, "lot");
+  if (!r.ok) holdSetBusy(tr, false);
+}
+
+async function addHoldLot(id) {
+  const g = $(`#holdTable tbody.hold-group[data-hid="${id}"]`);
+  const box = g && g.querySelector(".lot-add");
+  if (!box) return;
+  const body = {};
+  const rawDate = box.querySelector('[data-la="buy_date"]').value.trim();
+  const rawPrice = box.querySelector('[data-la="price"]').value.trim();
+  const rawShares = box.querySelector('[data-la="shares"]').value.trim();
+  try {
+    if (rawPrice) {
+      const n = Number(rawPrice);
+      if (!Number.isFinite(n) || n <= 0) throw holdPatchError("成本价需大于 0，最多 2 位小数", "price");
+      body.price = Math.round(n * 100) / 100;
+    }
+    if (rawShares) {
+      const n = Number(rawShares);
+      if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) throw holdPatchError("股数需为正整数", "shares");
+      body.shares = n;
+    }
+    if (rawDate) {
+      if (rawDate > localDayStr()) throw holdPatchError("买入日期不合法，且不能晚于今天", "buy_date");
+      body.buy_date = rawDate;
+    }
+  } catch (e) {
+    holdSetLotErr(id, e.message);
+    return;
+  }
+  if (!Object.keys(body).length) { holdSetLotErr(id, "每笔至少填写成本价或股数"); return; }
+  holdSetBusy(box, true);
+  const r = await apiResult(`/api/portfolio/${id}/lots`, { method: "POST", body: JSON.stringify(body) });
+  if (r.ok && r.data && r.data.item) {
+    holdUI.expanded.add(id);
+    holdUI.lotEditId = null;
+    delete holdUI.lotErr[id];
+    applyHoldResult(r.data);
+    toast("已追加一笔");
+    return;
+  }
+  handleHoldWriteError(r, id, "lot");
+  if (!r.ok) holdSetBusy(box, false);
+}
+
+async function deleteHoldLot(id, lotId) {
+  if (!confirm("删除这一笔买入记录？")) return;
+  const r = await apiResult(`/api/portfolio/${id}/lots/${lotId}`, { method: "DELETE" });
+  if (r.ok && r.data && r.data.item) {
+    holdUI.lotEditId = null;
+    delete holdUI.lotErr[id];
+    applyHoldResult(r.data);
+    toast(r.data.item.lot_count === 0 ? "该笔已删除，标的自选保留" : "该笔已删除");
+    return;
+  }
+  if (r.status === 404) { toast("该笔买入记录不存在，已重新拉取", true); loadHoldings(); return; }
+  toast(holdErrorText(r).detail || "删除失败，请重试", true);
+}
+
+async function deleteHoldItem(id) {
+  if (!confirm("移除该持仓/自选？其全部买入明细会一并删除。")) return;
+  const r = await apiResult(`/api/portfolio/${id}`, { method: "DELETE" });
+  if (r.ok) {
+    holdUI.expanded.delete(id);
+    if (holdUI.editingId === id) holdUI.editingId = null;
+    const items = (state.holdings && state.holdings.items) || [];
+    const idx = items.findIndex(x => String(x.id) === String(id));
+    if (idx >= 0) items.splice(idx, 1);
+    const g = $(`#holdTable tbody.hold-group[data-hid="${id}"]`);
+    if (g) g.remove();
+    if (!items.length) renderHoldTable();
+    renderHoldSummary();
+    renderHoldAlerts();
+    toast("已移除");
+    return;
+  }
+  if (r.status === 404) { toast("条目不存在，可能已被移除，已重新拉取", true); loadHoldings(); return; }
+  toast(holdErrorText(r).detail || "移除失败，请重试", true);
+}
+
+$("#holdTable").addEventListener("click", e => {
+  const act = e.target.closest("[data-act]");
+  if (act) {
+    const id = Number(act.dataset.id);
+    const lotId = act.dataset.lot ? Number(act.dataset.lot) : null;
+    if (act.dataset.act === "hold-save") saveHoldRow(id);
+    else if (act.dataset.act === "hold-cancel") { holdUI.editingId = null; delete holdUI.rowErr[id]; rerenderHoldGroup(id); }
+    else if (act.dataset.act === "lot-edit") { holdUI.lotEditId = lotId; rerenderHoldGroup(id); }
+    else if (act.dataset.act === "lot-cancel") { holdUI.lotEditId = null; rerenderHoldGroup(id); }
+    else if (act.dataset.act === "lot-save") saveHoldLot(id, lotId);
+    else if (act.dataset.act === "lot-del") deleteHoldLot(id, lotId);
+    else if (act.dataset.act === "lot-add") addHoldLot(id);
+    return;
+  }
+  const edit = e.target.closest(".hold-edit");
+  if (edit) {
+    const id = Number(edit.dataset.id);
+    holdUI.editingId = holdUI.editingId === id ? null : id;
+    delete holdUI.rowErr[id];
+    rerenderHoldGroup(id);
+    const form = $(`#holdTable tbody.hold-group[data-hid="${id}"] .hold-edit-form`);
+    const first = form && form.querySelector('[data-f="cost"]:not([readonly])');
+    if (first) first.focus();
+    return;
+  }
+  const exp = e.target.closest(".hold-expand, .lot-badge");
+  if (exp) {
+    const id = Number(exp.dataset.id || (exp.closest("tr") && exp.closest("tr").dataset.hid));
+    if (!id) return;
+    if (holdUI.expanded.has(id)) holdUI.expanded.delete(id); else holdUI.expanded.add(id);
+    rerenderHoldGroup(id);
+    return;
+  }
+  const del = e.target.closest(".hold-del");
+  if (del) { deleteHoldItem(Number(del.dataset.id)); }
 });
+
+$("#holdTable").addEventListener("keydown", e => {
+  const form = e.target.closest(".hold-edit-form");
+  if (form) {
+    if (e.key === "Enter") { e.preventDefault(); saveHoldRow(Number(form.dataset.hid)); }
+    else if (e.key === "Escape") {
+      e.preventDefault();
+      const id = Number(form.dataset.hid);
+      holdUI.editingId = null; delete holdUI.rowErr[id];
+      rerenderHoldGroup(id);
+    }
+    return;
+  }
+  const lotEdit = e.target.closest("tr.lot-edit");
+  if (lotEdit && e.target.matches("input")) {
+    const gid = Number(lotEdit.closest("tbody.hold-group").dataset.hid);
+    if (e.key === "Enter") { e.preventDefault(); saveHoldLot(gid, Number(lotEdit.dataset.lot)); }
+    else if (e.key === "Escape") { e.preventDefault(); holdUI.lotEditId = null; rerenderHoldGroup(gid); }
+    return;
+  }
+  const addBox = e.target.closest(".lot-add");
+  if (addBox && e.target.matches("input") && e.key === "Enter") {
+    e.preventDefault();
+    addHoldLot(Number(addBox.closest("tbody.hold-group").dataset.hid));
+  }
+});
+
+$("#btnHoldExpandAll").addEventListener("click", () => {
+  const items = (state.holdings && state.holdings.items) || [];
+  const allOpen = items.length > 0 && items.every(x => holdUI.expanded.has(x.id));
+  items.forEach(x => { if (allOpen) holdUI.expanded.delete(x.id); else holdUI.expanded.add(x.id); });
+  $("#btnHoldExpandAll").textContent = allOpen ? "展开明细" : "收起明细";
+  renderHoldTable();
+});
+
+async function addNewHolding() {
+  const errEl = $("#holdAddError");
+  const showErr = (msg, sel) => {
+    errEl.textContent = msg;
+    errEl.classList.remove("hidden");
+    const el = sel && $(sel);
+    if (el && el.focus) el.focus();
+  };
+  errEl.classList.add("hidden");
+  if (!holdUI.v2) { toast("后端未升级到持仓 v2，暂不能新增（避免空值覆盖）", true); return; }
+  const code = $("#holdCode").value.trim();
+  if (!/^\d{6}$/.test(code)) { showErr("请输入 6 位股票代码", "#holdCode"); return; }
+  const body = { code };
+  const cost = $("#holdCost").value.trim();
+  const shares = $("#holdShares").value.trim();
+  const note = $("#holdNote").value.trim();
+  if (cost) {
+    const n = Number(cost);
+    if (!Number.isFinite(n) || n <= 0) { showErr("成本价需大于 0，最多 2 位小数", "#holdCost"); return; }
+    body.cost = Math.round(n * 100) / 100;
+  }
+  if (shares) {
+    const n = Number(shares);
+    if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) { showErr("股数需为正整数", "#holdShares"); return; }
+    body.shares = n;
+  }
+  if (note) {
+    if (note.length > 50) { showErr("备注最多 50 字", "#holdNote"); return; }
+    body.note = note;
+  }
+  const exists = ((state.holdings && state.holdings.items) || []).find(x => x.code === code);
+  if (exists) { showErr("该股票已在列表中，请点该行「编辑」修改", "#holdCode"); flashHoldRow(exists.id); return; }
+  const r = await apiResult("/api/portfolio", { method: "POST", body: JSON.stringify(body) });
+  if (r.ok && r.data && r.data.item) {
+    ["#holdCode", "#holdCost", "#holdShares", "#holdNote"].forEach(s => { $(s).value = ""; });
+    applyHoldResult(r.data);
+    toast(`已加入 ${r.data.item.code} ${r.data.item.name || ""}`);
+    flashHoldRow(r.data.item.id);
+    return;
+  }
+  const { code: ecode, detail } = holdErrorText(r);
+  if (r.status === 409 && ecode === "PORTFOLIO_EXISTS") {
+    toast(detail || "该股票已在列表中，请点该行「编辑」修改", true);
+    const hit = ((state.holdings && state.holdings.items) || []).find(x => x.code === code);
+    if (hit) flashHoldRow(hit.id); else loadHoldings();
+    return;
+  }
+  if (r.status === 400) {
+    const sel = (ecode === "INVALID_CODE" || ecode === "STOCK_NOT_FOUND") ? "#holdCode"
+      : (ecode === "INVALID_SHARES" ? "#holdShares" : (ecode === "INVALID_COST" ? "#holdCost" : "#holdNote"));
+    showErr(detail || "输入不合法", sel);
+    return;
+  }
+  toast(detail || `加入失败（HTTP ${r.status}）`, true);
+}
+$("#btnHoldAdd").addEventListener("click", addNewHolding);
+$("#holdCode").addEventListener("keydown", e => { if (e.key === "Enter") addNewHolding(); });
 $("#btnHoldReload").addEventListener("click", () => { loadHoldings(); toast("已刷新持仓数据"); });
 
 document.addEventListener("click", async e => {
@@ -2812,25 +3577,31 @@ document.addEventListener("click", async e => {
   if (add) {
     e.preventDefault();
     const code = add.dataset.code;
-    const cost = prompt(`加入 ${code}：输入成本价（留空=只加自选）`, "");
-    if (cost === null) return;
-    const shares = prompt("股数（留空=不统计市值）", "");
-    if (shares === null) return;
-    try {
-      await post("/api/portfolio", { code, cost: cost || null, shares: shares || null, note: "来自每日信号" });
-      toast("已加入持仓/自选，可在「持仓与自选」页管理");
-      loadHoldings();
-    } catch (err) { toast(err.message, true); }
+    if (!code) return;
+    // 已在列表时不发请求：旧后端 POST 是 upsert，会把已填成本/备注覆盖成 NULL（契约 §6.1）
+    const exists = ((state.holdings && state.holdings.items) || []).find(x => x.code === code);
+    const markRow = () => {
+      const tr = add.closest("tr");
+      if (!tr) return;
+      tr.classList.add("seen-highlight");
+      setTimeout(() => tr.classList.remove("seen-highlight"), 2000);
+    };
+    if (exists) {
+      toast("该股票已在列表中，请点该行「编辑」修改", true);
+      markRow();
+      if (state.holdings && state.holdings.items) { flashHoldRow(exists.id); }
+      return;
+    }
+    const r = await apiResult("/api/portfolio", { method: "POST", body: JSON.stringify({ code }) });
+    if (r.ok && r.data && r.data.item) {
+      toast("已加入自选，可在「持仓与自选」页补成本价/股数/买入日期");
+      markRow();
+      if (holdUI.v2) applyHoldResult(r.data); else loadHoldings();
+      return;
+    }
+    const { detail } = holdErrorText(r);
+    toast(detail || `加入失败（HTTP ${r.status}）`, true);
     return;
-  }
-  const del = e.target.closest(".hold-del");
-  if (del) {
-    if (!confirm("移除该持仓/自选？")) return;
-    try {
-      await api(`/api/portfolio/${del.dataset.id}`, { method: "DELETE" });
-      toast("已移除");
-      loadHoldings();
-    } catch (err) { toast(err.message, true); }
   }
 });
 
