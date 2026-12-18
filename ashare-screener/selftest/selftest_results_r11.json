@@ -1,0 +1,487 @@
+[
+  {
+    "name": "B0-S1 冷启动建表",
+    "ok": true,
+    "detail": "表/索引存在，重复 init 无报错"
+  },
+  {
+    "name": "B0-S2 首启 seed",
+    "ok": true,
+    "detail": "seed=3 date=2026-12-17 src=live，重复启动不重复"
+  },
+  {
+    "name": "B2-O6 零样本",
+    "ok": true,
+    "detail": "win_rate=null，display=暂无样本，无 0%"
+  },
+  {
+    "name": "1 生成+契约 R1-R12+C14",
+    "ok": true,
+    "detail": "id=1 count=2 tiers=1"
+  },
+  {
+    "name": "2 重跑幂等+content_hash",
+    "ok": true,
+    "detail": "hash=655bbd222d7e538d"
+  },
+  {
+    "name": "3 发布+重复发布/生成/重试 409",
+    "ok": true,
+    "detail": "published, outcomes=9"
+  },
+  {
+    "name": "4 非交易日 422",
+    "ok": true,
+    "detail": "422 NON_TRADING_DAY"
+  },
+  {
+    "name": "5 数据未就绪 422",
+    "ok": true,
+    "detail": "422 DATA_NOT_READY"
+  },
+  {
+    "name": "6 限流 429",
+    "ok": true,
+    "detail": "429 RATE_LIMITED retry-after=59"
+  },
+  {
+    "name": "7 并发 409",
+    "ok": true,
+    "detail": "409 PUSH_BUSY"
+  },
+  {
+    "name": "8 C1/C2/C6 列表与未读数",
+    "ok": true,
+    "detail": "C1/C2/C6 通过 unread=2"
+  },
+  {
+    "name": "9 C3/C4/C5 详情/最新/404",
+    "ok": true,
+    "detail": "C3/C4/C5 + 参数 400 通过"
+  },
+  {
+    "name": "10 C7/C8 已读与全部已读",
+    "ok": true,
+    "detail": "C7/C8 通过"
+  },
+  {
+    "name": "11 C10 force 重生成",
+    "ok": true,
+    "detail": "C10 force version=2"
+  },
+  {
+    "name": "12 C11 publish late=1",
+    "ok": true,
+    "detail": "C11 late=1 version=3"
+  },
+  {
+    "name": "13 C13 配置+槽位状态",
+    "ok": true,
+    "detail": "C13 config+scheduler 通过"
+  },
+  {
+    "name": "14 零涨停空态 R9",
+    "ok": true,
+    "detail": "空态 NO_LIMIT_UP"
+  },
+  {
+    "name": "15 draft 已读 409",
+    "ok": true,
+    "detail": "draft 已读 409"
+  },
+  {
+    "name": "16 无合格行业空态 R9",
+    "ok": true,
+    "detail": "空态 NO_QUALIFIED_INDUSTRY"
+  },
+  {
+    "name": "17 槽位 07:50/15:30/16:10",
+    "ok": true,
+    "detail": "07:50/15:30/16:10 均 done，消息不重复"
+  },
+  {
+    "name": "18 停机补偿 late=1",
+    "ok": true,
+    "detail": "停机补偿 late=1"
+  },
+  {
+    "name": "19 行业覆盖降级",
+    "ok": true,
+    "detail": "覆盖率降级：degraded=['industry', 'signals', 'snapshot']"
+  },
+  {
+    "name": "20 次日盘前 as_of_date",
+    "ok": true,
+    "detail": "盘前 as_of=2026-12-17"
+  },
+  {
+    "name": "21 数据未就绪重试入队",
+    "ok": true,
+    "detail": "DATA_NOT_READY -> retry(5min)"
+  },
+  {
+    "name": "22 内部表现回填+路由下线",
+    "ok": true,
+    "detail": "内部回填 {'updated': 15, 'pending': 19, 'unfillable': 0, 'closed': 0, 'total_pending': 19}；公共路由 404"
+  },
+  {
+    "name": "23 重试完成 draft/publish",
+    "ok": true,
+    "detail": "重试后 draft/publish 均完成"
+  },
+  {
+    "name": "24 scheduler 兼容别名",
+    "ok": true,
+    "detail": "scheduler 别名 slots=['premarket_generate', 'midday_generate', 'postmarket_scan', 'postmarket_publish']"
+  },
+  {
+    "name": "25 akshare 交易日历版本兼容",
+    "ok": true,
+    "detail": "旧接口/新接口/异常回退/均缺失 均通过"
+  },
+  {
+    "name": "26 akshare 行业资金流版本兼容",
+    "ok": true,
+    "detail": "新接口优先/旧接口回退/异常回退/均缺失 均通过"
+  },
+  {
+    "name": "27 C15 boards 真实连板数",
+    "ok": true,
+    "detail": "items=3 非涨停均为0，二连板=2，子集/全库一致"
+  },
+  {
+    "name": "28 D-01 tier amount 取 daily",
+    "ok": true,
+    "detail": "items=3 均等于 daily.amount，且不同于 snapshot"
+  },
+  {
+    "name": "29 D-03 数据截止到 HH:MM",
+    "ok": true,
+    "detail": "盘前/盘后均为 2026-12-17 15:33"
+  },
+  {
+    "name": "30 D-04 正文 ≤1000",
+    "ok": true,
+    "detail": "实际=582 字；加长构造=879 字（≤1000）"
+  },
+  {
+    "name": "31 A 档阈值 75",
+    "ok": true,
+    "detail": "A≥75 / B 65–74 边界通过"
+  },
+  {
+    "name": "32 C16 scan_at 同日约束",
+    "ok": true,
+    "detail": "同日非空、跨日/补发 null+SCAN_STALE，全库无跨日非空"
+  },
+  {
+    "name": "B0-C18 notice_code 主码",
+    "ok": true,
+    "detail": "notice_code=SCAN_ABSENT，notices=['FEW_DIRECTIONS', 'SCAN_ABSENT', 'SCAN_STALE', 'EXTERNAL_DATA_ABSENT']"
+  },
+  {
+    "name": "B0-S6 评分切面按日",
+    "ok": true,
+    "detail": "12-17 读 daily 切面，tier 分数与 r4 一致"
+  },
+  {
+    "name": "B0-S7 缺快照降级",
+    "ok": true,
+    "detail": "degraded=snapshot，S2 换手项差 8"
+  },
+  {
+    "name": "B0-S3 15:05 双写",
+    "ok": true,
+    "detail": "4500 行，date=2026-12-17，21 列对拍 0 差异"
+  },
+  {
+    "name": "B0-S4 同日强制刷新",
+    "ok": true,
+    "detail": "一股一行，price=11.0，src=live"
+  },
+  {
+    "name": "B0-S5 部分快照",
+    "ok": true,
+    "detail": "4000 行未入历史，snapshot_on 仍 2026-12-17，partial=2026-12-18"
+  },
+  {
+    "name": "B0-S8 基线判定",
+    "ok": true,
+    "detail": "live(4500)=基线；缺失/rebuild=非基线"
+  },
+  {
+    "name": "B0-S9 回滚",
+    "ok": true,
+    "detail": "开关=0 读 snapshot；DROP 后重建正常"
+  },
+  {
+    "name": "A1 off 不鉴权",
+    "ok": true,
+    "detail": "7 GET 200，7 写路由无 401"
+  },
+  {
+    "name": "A2 write+正确 token",
+    "ok": true,
+    "detail": "7 写路由均 200，GET 免鉴权"
+  },
+  {
+    "name": "A3 write+无 token",
+    "ok": true,
+    "detail": "7 写路由 401 AUTH_REQUIRED + WWW-Authenticate；GET 200"
+  },
+  {
+    "name": "A4 错 token",
+    "ok": true,
+    "detail": "401 AUTH_INVALID，无 token 片段"
+  },
+  {
+    "name": "A5 自定义头",
+    "ok": true,
+    "detail": "自定义头生效，Authorization 失效"
+  },
+  {
+    "name": "A6 all 模式",
+    "ok": true,
+    "detail": "all 模式 GET 401 -> 200"
+  },
+  {
+    "name": "A7 调度器不受影响",
+    "ok": true,
+    "detail": "无 token 下函数直调/槽位仍发布"
+  },
+  {
+    "name": "A8 回滚",
+    "ok": true,
+    "detail": "AUTH=off 后恢复 200"
+  },
+  {
+    "name": "B2-O1/O2/O3/O4/O5/O8",
+    "ok": true,
+    "detail": "entry=10 exit=11 net=9.9 win=1；一字/无bar 剔除；closed 幂等"
+  },
+  {
+    "name": "B2-O7 小样本",
+    "ok": true,
+    "detail": "samples=2 display=样本不足（2/5）；明细分页 200"
+  },
+  {
+    "name": "B2-15:40 槽位",
+    "ok": true,
+    "detail": "15:40 槽位 done，meta=2026-12-18 16:08:50"
+  },
+  {
+    "name": "B2-L2/L4 次新+解禁",
+    "ok": true,
+    "detail": "new_stock + unlock_soon(10%/30日) 边界通过；reason 尾部保留"
+  },
+  {
+    "name": "B2-资金流精确匹配",
+    "ok": true,
+    "detail": "半导体命中 12.34；缺失 None；真实 0 保留"
+  },
+  {
+    "name": "CH-X 邮件渠道",
+    "ok": true,
+    "detail": "成功/重试/4xx/幂等/超时/熔断/草稿不触发全部通过"
+  },
+  {
+    "name": "M4 交易日历校验",
+    "ok": true,
+    "detail": "春节/国庆休市、周末调休、四时点与 CLI 全部通过"
+  },
+  {
+    "name": "M4 日历降级兜底",
+    "ok": true,
+    "detail": "日历不可用 -> 工作日兜底且 degraded/退出码 2"
+  },
+  {
+    "name": "M4 调度器日历判定",
+    "ok": true,
+    "detail": "调度器按真实日历：调休周日触发、国庆工作日跳过"
+  },
+  {
+    "name": "M5 回填监控告警",
+    "ok": true,
+    "detail": "完成率 75%->100%、日线缺失告警、主界面 notice、去重全部通过"
+  },
+  {
+    "name": "R10-S2 21日线统一",
+    "ok": true,
+    "detail": "21 日线日线/周线统一严格 c>MA21，破线理由明确"
+  },
+  {
+    "name": "R10-S1 定义对齐",
+    "ok": true,
+    "detail": "S1 振幅口径/低开不限/分时未实现降级均生效"
+  },
+  {
+    "name": "R10-S1 止损仅次日",
+    "ok": true,
+    "detail": "S1 止损仅买入后次日，回测不再用收盘价冒充分时确认"
+  },
+  {
+    "name": "R10-S3 最优加分",
+    "ok": true,
+    "detail": "S3 实体包含改为加分、非标准出信号、ma_trend_bonus 生效"
+  },
+  {
+    "name": "R10-P3 参数边界",
+    "ok": true,
+    "detail": "backfill_days 0 按 1，-1 按 1，61 按 60"
+  },
+  {
+    "name": "R11-C19 枚举与标签",
+    "ok": true,
+    "detail": "KINDS=['premarket', 'postmarket', 'midday'] labels={'premarket': '盘前热点', 'postmarket': '盘后选股', 'midday': '盘中资讯'}"
+  },
+  {
+    "name": "R11-准备盘中数据",
+    "ok": true,
+    "detail": "D/D_NEXT 快照 + D 5 条盘中信号"
+  },
+  {
+    "name": "R11-C23 静态禁用二元映射",
+    "ok": true,
+    "detail": "无二元分支；SLOT_KIND/WINDOW_KEY 覆盖 4 槽位"
+  },
+  {
+    "name": "R11-C20 盘中生成即发布",
+    "ok": true,
+    "detail": "published id=12"
+  },
+  {
+    "name": "R11-C21 同日 version+1 覆盖",
+    "ok": true,
+    "detail": "version=2，单行"
+  },
+  {
+    "name": "R11-C22 非法 kind",
+    "ok": true,
+    "detail": "body 422 / query 400 INVALID_KIND"
+  },
+  {
+    "name": "R11-C24 会话切换",
+    "ok": true,
+    "detail": "11:31 prev_close / 11:33 midday / 15:06 close"
+  },
+  {
+    "name": "R11-C26 quote 字段口径",
+    "ok": true,
+    "detail": "as_of=2026-12-18 11:30:05 coverage=100.0"
+  },
+  {
+    "name": "R11-C25 五接口 quote",
+    "ok": true,
+    "detail": "5 接口 quote 齐全，session=midday"
+  },
+  {
+    "name": "R11-C27 盘中失败降级",
+    "ok": true,
+    "detail": "prev_close degraded=true reason=MIDDAY_MISSING"
+  },
+  {
+    "name": "R11-C29 覆盖率边界",
+    "ok": true,
+    "detail": "94.9 prev_close / 95.0 midday"
+  },
+  {
+    "name": "R11-C28/C30 收盘会话",
+    "ok": true,
+    "detail": "close date=2026-12-18 daily.as_of=2026-12-17 coverage=null"
+  },
+  {
+    "name": "R11-C31 路由数量",
+    "ok": true,
+    "detail": "13 条路由，/api/quote 404"
+  },
+  {
+    "name": "R11-C32 个股盘中快照",
+    "ok": true,
+    "detail": "snap.price=15.69，signals 逐条一致"
+  },
+  {
+    "name": "R11-C33 payload 就绪校验",
+    "ok": true,
+    "detail": "字段齐全；跨日采集 422 不落库"
+  },
+  {
+    "name": "R11-C34 上限与行业分散",
+    "ok": true,
+    "detail": "items=5 industries={'半导体': 1, '食品饮料': 2, '通信设备': 1, '机械设备': 1}"
+  },
+  {
+    "name": "R11-C35 固定字段",
+    "ok": true,
+    "detail": "5 条固定字段正确"
+  },
+  {
+    "name": "R11-C36 价格与关键位",
+    "ok": true,
+    "detail": "价格区间与关键位全部通过"
+  },
+  {
+    "name": "R11-C37 禁字段与代码泄漏",
+    "ok": true,
+    "detail": "无禁字段、members=[]、无 6 位代码"
+  },
+  {
+    "name": "R11-C38 0 信号发布",
+    "ok": true,
+    "detail": "0 信号仍发布：方向 3 个 / 盘中信号 0 只"
+  },
+  {
+    "name": "R11-C39 MIDDAY_PARTIAL",
+    "ok": true,
+    "detail": "已跳过 1 个战法：s1（需次日确认）；历史不足 3 只、复权异常 0 只、检测异常 0 只"
+  },
+  {
+    "name": "R11-C40 覆盖率不足降级",
+    "ok": true,
+    "detail": "82% 降级：['MIDDAY_DATA_MISSING']"
+  },
+  {
+    "name": "R11-C41 无盘中则无复核",
+    "ok": true,
+    "detail": "无前一日盘中信号 -> 整段不存在"
+  },
+  {
+    "name": "R11-C42 盘后复核计数",
+    "ok": true,
+    "detail": "counts={'continued': 1, 'invalidated': 2, 'new': 4} arrays=2/3"
+  },
+  {
+    "name": "R11-C43 复核判定规则",
+    "ok": true,
+    "detail": "continued=1 invalidated=2 new=3"
+  },
+  {
+    "name": "R11-C44 数据隔离",
+    "ok": true,
+    "detail": "signal_intraday=5，/api/signals 不含盘中独有代码"
+  },
+  {
+    "name": "R11-采集主备源与隔离",
+    "ok": true,
+    "detail": "主源 100%/落两表；备源 50/62=80.6% partial；实跑战法 5 只"
+  },
+  {
+    "name": "R11-调度 11:32/11:45/重试/missed",
+    "ok": true,
+    "detail": "11:32 retry -> 11:45 说明 -> 11:46 v2 覆盖；11:51 missed"
+  },
+  {
+    "name": "R11-C45 golden 不变",
+    "ok": true,
+    "detail": "A/B=[('A', 2), ('B', 1)] 两种表状态一致"
+  },
+  {
+    "name": "R11-C46 60 日留存",
+    "ok": true,
+    "detail": "删除 2 行，保留 60 日（2025-01-02 ~ 2025-03-26）"
+  },
+  {
+    "name": "R11-C47 回滚与旧代码",
+    "ok": true,
+    "detail": "DROP 四表后 5 接口 200/prev_close；旧枚举报 INVALID_KIND"
+  }
+]

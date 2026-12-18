@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A股选股与个股分析</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/vendor/echarts.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">A</span>
+    <div>
+      <h1>A股选股与个股分析</h1>
+      <div class="sub">akshare / 腾讯·东财·同花顺 数据 ｜ 本地缓存，日级更新</div>
+    </div>
+  </div>
+  <div class="top-status" id="topStatus">
+    <span class="pill" id="pillDate">日线截至 --</span>
+    <span class="pill" id="pillCount">股票 --</span>
+    <div class="recent-stocks hidden" id="recentStocks" aria-label="最近查看"></div>
+    <button class="bell" id="btnBell" title="站内推送" aria-label="站内推送">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-5v-6a7 7 0 0 0-5.5-6.84V3a1.5 1.5 0 0 0-3 0v1.16A7 7 0 0 0 5 11v6l-1.7 1.7a1 1 0 0 0 .7 1.7h16a1 1 0 0 0 .7-1.7L19 17z" fill="currentColor"/>
+      </svg>
+      <span class="bell-badge hidden" id="bellBadge">0</span>
+    </button>
+    <button class="btn ghost" id="btnAuthSettings" title="访问令牌">设置</button>
+    <button class="btn ghost" id="btnRefresh">刷新数据</button>
+    <span class="refresh-progress" id="refreshProgress"></span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="today">今日</button>
+  <button class="tab" data-tab="premarket">盘前热点</button>
+  <button class="tab" data-tab="screener">选股器</button>
+  <button class="tab" data-tab="stock">个股分析</button>
+  <button class="tab" data-tab="signals">每日信号</button>
+  <button class="tab" data-tab="push">推送</button>
+  <button class="tab" data-tab="holdings">持仓与自选</button>
+  <button class="tab" data-tab="tactics">战法库</button>
+  <button class="tab" data-tab="backtest">策略回测</button>
+</nav>
+
+<div id="quoteBanner" class="quote-banner hidden" role="status" aria-live="polite"></div>
+
+<main>
+  <!-- ============ 今日 ============ -->
+  <section id="tab-today" class="page active">
+    <div class="panel today-conclusion" id="todayConclusion">
+      <div class="empty">加载今日结论…</div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>盘中资讯 <span class="tag s3">11:32</span></h2>
+        <span class="muted small">盘中信号仅站内推送，收盘复核；K 线 / 战法 / A·B 档仍为日线口径</span>
+      </div>
+      <div id="todayCardMidday" class="push-card-mount"><div class="empty">加载中…</div></div>
+    </div>
+    <div class="layout two-col today-cards">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>盘前热点</h2>
+          <button class="btn tiny ghost" data-goto-tab="premarket">进入盘前</button>
+        </div>
+        <div id="todayCardPre" class="push-card-mount"><div class="empty">加载中…</div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>每日信号</h2>
+          <button class="btn tiny ghost" data-goto-tab="signals">进入信号</button>
+        </div>
+        <div id="todayCardPost" class="push-card-mount"><div class="empty">加载中…</div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>快捷入口</h2></div>
+      <div class="today-links">
+        <button class="btn" data-goto-tab="push">站内推送全文</button>
+        <button class="btn" data-goto-tab="screener">主动选股</button>
+        <button class="btn" data-goto-tab="signals">每日信号表</button>
+        <button class="btn" data-goto-tab="holdings">持仓与自选</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 盘前热点 ============ -->
+  <section id="tab-premarket" class="page">
+    <div id="pushCardPremarket" class="push-card-mount"></div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>情绪温度 <span class="muted small" id="mkDate"></span></h2>
+        <div class="row-actions">
+          <span class="rating-pill" id="mkRating">--</span>
+          <button class="btn tiny" id="btnMkReload">刷新</button>
+        </div>
+      </div>
+      <div id="mkIndices" class="stat-row"></div>
+      <div id="mkStats" class="stat-grid"></div>
+      <div id="mkAdvice" class="bt-note" style="margin-top:10px"></div>
+      <div id="mkBoardDist" class="cap-dist"></div>
+      <div class="row-actions" style="margin-top:8px">
+        <button class="btn tiny" id="btnLimitList">查看涨停 / 跌停 / 炸板名单</button>
+        <span class="muted small" id="limitCountHint"></span>
+      </div>
+      <div id="limitList" class="table-wrap hidden" style="max-height:320px;margin-top:8px">
+        <table class="data-table compact" id="limitTable">
+          <thead><tr><th>类型</th><th>代码</th><th>名称</th><th>涨跌幅</th><th>连板</th>
+            <th>封板资金(亿)</th><th>最后封板</th><th>数据来源</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="note" id="mkRatingNote"></div>
+    </div>
+
+    <div class="layout two-col wide-left">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>板块热点（行业 · 本地口径）</h2>
+          <div class="row-actions">
+            <select id="mkBoardSort">
+              <option value="pct_chg">按今日涨跌</option>
+              <option value="pct_5d">按 5 日涨跌</option>
+              <option value="pct_10d">按 10 日涨跌</option>
+              <option value="streak">按连续走强</option>
+              <option value="net_yi">按资金净额</option>
+              <option value="limit_up">按涨停家数</option>
+            </select>
+            <button class="btn tiny" id="btnBoardExport">导出</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:540px">
+          <table class="data-table compact" id="boardTable">
+            <thead><tr>
+              <th>板块</th><th>今日%</th><th>5日%</th><th>10日%</th><th>连续走强</th>
+              <th>涨/跌</th><th>涨停</th><th>成交额(亿)</th><th>资金净额(亿)</th><th>领涨股</th>
+            </tr></thead>
+            <tbody><tr><td colspan="10" class="empty">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="note" id="boardCaliber"></div>
+      </div>
+      <div class="panel board-detail" id="boardDetail">
+        <div class="empty">点击左侧板块，查看成分股涨跌分布</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>板块资金流（同花顺 · 全口径净额）</h2>
+        <div class="row-actions">
+          <div class="seg" id="ffKindSeg">
+            <button data-kind="industry" class="active">行业</button>
+            <button data-kind="concept">概念</button>
+          </div>
+          <select id="ffPeriod"></select>
+        </div>
+      </div>
+      <div class="ff-wrap">
+        <div class="ff-col">
+          <div class="chart-title">净流入前列</div>
+          <div class="ff-list" id="ffIn"><div class="empty">加载中…</div></div>
+          <div class="chart-title" style="margin-top:12px">净流出前列</div>
+          <div class="ff-list" id="ffOut"></div>
+        </div>
+        <div class="ff-col wide">
+          <div class="row-actions" style="margin-bottom:6px">
+            <label class="chk muted small"><input type="checkbox" id="ffOnlyDiverge"> 只看价量背离</label>
+            <span class="muted small" id="ffMeta"></span>
+          </div>
+          <div class="table-wrap" style="max-height:420px">
+            <table class="data-table compact" id="ffTable">
+              <thead><tr>
+                <th>板块</th><th>涨跌幅</th><th>净额(亿)</th><th>流入(亿)</th><th>流出(亿)</th>
+                <th>家数</th><th>领涨股</th><th>价量</th>
+              </tr></thead>
+              <tbody><tr><td colspan="8" class="empty">加载中…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="note" id="ffCaliber"></div>
+    </div>
+
+    <div class="layout two-col">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 id="yzTitle">昨日涨停今日表现</h2>
+          <span class="muted small" id="yzMeta"></span>
+        </div>
+        <div class="table-wrap" style="max-height:320px">
+          <table class="data-table compact" id="yzTable">
+            <thead><tr><th>代码</th><th>名称</th><th id="yzThBoards">昨日板数</th>
+              <th id="yzThPct">今日涨跌</th><th id="yzThPromote">是否晋级</th></tr></thead>
+            <tbody><tr><td colspan="5" class="empty">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="note" id="yzNote">晋级 = 今日再次涨停；用于判断接力情绪，不代表买卖建议。</div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2 id="ysTitle">昨日信号今日表现（战法复盘）</h2>
+          <span class="muted small" id="ysMeta"></span>
+        </div>
+        <div class="table-wrap" style="max-height:320px">
+          <table class="data-table compact" id="ysTable">
+            <thead><tr><th>战法/策略</th><th>信号数</th><th id="ysThPct">平均涨跌</th><th id="ysThWin">红盘率</th></tr></thead>
+            <tbody><tr><td colspan="4" class="empty">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="note" id="ysNote">按「昨日信号 → 今日快照涨跌幅」统计，仅衡量信号次日是否有效，不含交易成本。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 选股器 ============ -->
+  <section id="tab-screener" class="page">
+    <div class="layout two-col">
+      <aside class="panel cond-panel">
+        <div class="panel-head">
+          <h2>筛选条件</h2>
+          <button class="btn tiny ghost" id="btnResetCond">恢复默认</button>
+        </div>
+        <div class="preset-row">
+          <span class="preset-label">内置策略：</span>
+          <label class="chip"><input type="checkbox" class="stg-chip" value="s1"> 龙头中位介入</label>
+          <label class="chip"><input type="checkbox" class="stg-chip" value="s2"> 龙头回踏博弈</label>
+          <label class="chip"><input type="checkbox" class="stg-chip" value="s3"> 双响炮</label>
+        </div>
+        <div class="preset-hint">勾选后：<b>命中任一选中策略即可（多选为 OR）</b>，窗口为全市场最近 <input id="recentDays" type="number" value="3" min="1" max="20"> 个交易日，并与下方条件同时满足。</div>
+        <div class="tactic-picked">
+          <span class="preset-label">战法库：</span>
+          <span id="pickedTactics" class="muted small">未选择（可在「战法库」页勾选）</span>
+        </div>
+        <div id="condGroups"></div>
+        <div class="cond-actions">
+          <button class="btn primary" id="btnRunScreener">运行选股</button>
+          <button class="btn" id="btnExport">导出 Excel</button>
+        </div>
+        <div class="caliber-note">所有条件的取数口径标注在条件名下方；财报口径为「最新报告期、年初至今累计」，不是 TTM。</div>
+      </aside>
+
+      <div class="panel results-panel">
+        <div class="panel-head">
+          <h2>筛选结果 <span class="muted" id="screenSummary"></span></h2>
+          <div class="muted small" id="screenMeta"></div>
+        </div>
+        <div id="screenDiag" class="diag-box" style="display:none"></div>
+        <div class="table-wrap">
+          <table class="data-table" id="screenTable">
+            <thead><tr id="screenHead"></tr></thead>
+            <tbody id="screenBody"><tr><td class="empty" colspan="14">尚未运行筛选</td></tr></tbody>
+          </table>
+        </div>
+        <div class="pager" id="screenPager"></div>
+        <div id="screenHints" class="hint-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 个股分析 ============ -->
+  <section id="tab-stock" class="page">
+    <div class="panel stock-search">
+      <input id="stockInput" placeholder="输入 6 位代码，如 600519 / 000001 / 300750" maxlength="6">
+      <button class="btn primary" id="btnLoadStock">分析</button>
+      <div class="quick-codes">
+        <span class="muted small">示例：</span>
+        <a href="#" data-code="600519">600519 贵州茅台</a>
+        <a href="#" data-code="000001">000001 平安银行</a>
+        <a href="#" data-code="300750">300750 宁德时代</a>
+        <a href="#" data-code="601318">601318 中国平安</a>
+      </div>
+      <span class="muted small" id="stockLoadHint"></span>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>个股详情</h2>
+        <span class="muted small">详情在右侧抽屉展示，关闭后自动回到原列表并高亮原条目</span>
+      </div>
+      <div class="stock-recent-line">
+        <span class="muted small">最近查看</span>
+        <div id="stockRecentList" class="recent-list"></div>
+      </div>
+      <div class="note">从选股结果、每日信号、推送详情、持仓或回测里点击股票代码，会直接在右侧抽屉打开 K 线、财务与策略命中，不再整页跳转，也不会丢失列表滚动位置。</div>
+    </div>
+  </section>
+
+  <!-- ============ 每日信号 ============ -->
+  <section id="tab-signals" class="page">
+    <div id="pushCardSignals" class="push-card-mount"></div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>每日信号</h2>
+        <div class="row-actions">
+          <select id="signalDate"></select>
+          <select id="signalStrategy">
+            <option value="">全部策略</option>
+            <option value="default">默认选股</option>
+            <option value="s1">龙头中位介入</option>
+            <option value="s2">龙头回踏博弈</option>
+            <option value="s3">双响炮</option>
+          </select>
+          <select id="signalSource">
+            <option value="">全部来源</option>
+            <option value="默认选股">默认选股</option>
+            <option value="自定义策略">自定义策略</option>
+            <option value="超短之王">超短之王</option>
+            <option value="金鼎必杀技">金鼎必杀技</option>
+          </select>
+          <button class="btn" id="btnSignalExport">导出 Excel</button>
+          <label class="chk muted small"><input type="checkbox" id="scanRefresh"> 同时刷新数据</label>
+          <button class="btn primary" id="btnScanRun">立即跑一次</button>
+        </div>
+      </div>
+      <div class="scan-progress hidden" id="scanProgress"></div>
+      <div class="muted small" id="signalMeta"></div>
+      <div class="note" id="signalCaliber"></div>
+      <div class="table-wrap">
+        <table class="data-table" id="signalTableAll">
+          <thead><tr>
+            <th>代码</th><th>名称</th><th>来源</th><th>命中策略/战法</th><th>买入参考价</th>
+            <th>止盈线</th><th>止损价</th><th id="signalBuyHead">买点校验（收盘 ｜ 价差 ｜ 成交额）</th>
+            <th>形态评分</th><th>触发原因</th>
+          </tr></thead>
+          <tbody><tr><td colspan="10" class="empty">暂无信号，点击「立即跑一次」生成</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>定时任务状态</h2></div>
+      <div id="schedInfo" class="muted small">检查中…</div>
+    </div>
+  </section>
+
+  <!-- ============ 推送 ============ -->
+  <section id="tab-push" class="page">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>站内推送 <span class="muted small" id="pushMeta"></span></h2>
+        <div class="row-actions">
+          <div class="seg" id="pushFilterSeg">
+            <button data-filter="all" class="active">全部</button>
+            <button data-filter="unread">未读</button>
+          </div>
+          <button class="btn tiny" id="btnPushReload">刷新</button>
+          <button class="btn tiny" id="btnPushReadAll">全部已读</button>
+        </div>
+      </div>
+      <div class="note" id="pushHint">
+        盘前 07:50 / 盘中 11:32 / 盘后 16:10 的站内推送；内容与「盘前热点」「每日信号」「今日」顶部卡片读同一份 payload，按契约 v1.6.0 渲染（盘中档 schema 1.1）。
+      </div>
+    </div>
+    <div class="panel push-outcomes-panel">
+      <div class="panel-head">
+        <h2>表现统计 <span class="muted small" id="pushOutcomeMeta"></span></h2>
+        <div class="seg" id="pushOutcomeWindow">
+          <button data-window="20" class="active">近 20 日</button>
+          <button data-window="0">全部</button>
+        </div>
+      </div>
+      <div id="pushOutcomeStats" class="push-outcome-stats"><div class="empty">加载中…</div></div>
+      <div class="note">T+1 开盘买、扣费 10bp、持有至战法上限、不可成交剔除</div>
+    </div>
+    <div class="layout two-col push-layout">
+      <aside class="panel push-list-panel">
+        <div id="pushList" class="push-list"><div class="empty">加载中…</div></div>
+      </aside>
+      <div class="panel push-detail" id="pushDetail">
+        <div class="empty">← 选择左侧推送查看详情</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 持仓与自选 ============ -->
+  <section id="tab-holdings" class="page">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>持仓与自选</h2>
+        <div class="row-actions">
+          <span class="pill" id="holdSummary">--</span>
+          <button class="btn tiny" id="btnHoldReload">刷新</button>
+        </div>
+      </div>
+      <div class="hold-form">
+        <input id="holdCode" placeholder="6 位代码，如 600519" maxlength="6">
+        <input id="holdCost" type="number" step="0.01" placeholder="成本价（留空=自选）">
+        <input id="holdShares" type="number" step="100" placeholder="股数（留空=只跟踪）">
+        <input id="holdNote" placeholder="备注：打板 / 低吸 / 接力">
+        <button class="btn primary" id="btnHoldAdd">加入</button>
+      </div>
+      <div id="holdAlerts" class="hint-list"></div>
+      <div class="table-wrap">
+        <table class="data-table" id="holdTable">
+          <thead><tr>
+            <th>代码</th><th>名称</th><th>现价</th><th>今日涨跌</th><th>成本</th><th>浮盈%</th>
+            <th>MA3</th><th>MA21</th><th>涨停日低点</th><th>触发提醒</th><th>备注</th><th>操作</th>
+          </tr></thead>
+          <tbody><tr><td colspan="12" class="empty">尚未添加持仓或自选</td></tr></tbody>
+        </table>
+      </div>
+      <div class="note" id="holdCaliber"></div>
+    </div>
+  </section>
+
+  <!-- ============ 战法库 ============ -->
+  <section id="tab-tactics" class="page">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>战法库 <span class="muted small" id="tacticStats"></span></h2>
+        <div class="muted small">
+          规则来自《超短之王》《金鼎必杀技》总结文档，结构化配置存于 config/tactics.json；勾选的战法将参与选股器与每日扫描
+        </div>
+      </div>
+      <div class="tactic-toolbar">
+        <label class="chk"><input type="checkbox" id="tacticSelectAll"> 全选买入型战法</label>
+        <button class="btn tiny ghost" id="btnClearTactics">取消全选</button>
+        <button class="btn tiny ghost" id="btnOnlyPicked">仅看已选</button>
+        <span class="muted small" id="tacticSelInfo"></span>
+        <span class="save-state" id="tacticSaveState">已保存</span>
+        <button class="btn tiny primary" id="btnApplyTactics" style="margin-left:auto">应用选择到选股器（0）</button>
+      </div>
+    </div>
+    <div class="layout two-col">
+      <aside class="panel tactic-list-panel">
+        <div id="tacticList"></div>
+      </aside>
+      <div class="panel tactic-detail" id="tacticDetail">
+        <div class="empty">← 选择左侧战法查看条件与参数</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>人工复核提示（纯定性规则，不参与自动判定）</h2></div>
+      <div id="manualHints" class="hint-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ 回测 ============ -->
+  <section id="tab-backtest" class="page">
+    <div class="panel">
+      <div class="panel-head"><h2>历史回测</h2><span class="muted small">按策略买卖规则逐笔模拟，次日开盘成交</span></div>
+      <div class="bt-form">
+        <label class="chk"><input type="checkbox" class="bt-stg" value="s1" checked> 龙头中位介入</label>
+        <label class="chk"><input type="checkbox" class="bt-stg" value="s2" checked> 龙头回踏博弈</label>
+        <label class="chk"><input type="checkbox" class="bt-stg" value="s3" checked> 双响炮</label>
+        <span class="sep"></span>
+        <label>区间 <input type="date" id="btStart"> ~ <input type="date" id="btEnd"></label>
+        <label>股票池
+          <select id="btUniverse">
+            <option value="top300">市值前 300</option>
+            <option value="top800">市值前 800</option>
+            <option value="all">全部缓存股票</option>
+          </select>
+        </label>
+        <button class="btn primary" id="btnBacktest">开始回测</button>
+        <span class="muted small" id="btHint"></span>
+      </div>
+      <div class="bt-note">
+        误差说明：策略要求的「分时站上昨日均价线 ≥1 分钟」无 1 分钟 K 线数据，回测用「次日收盘价 ≥ 放量日收盘价」
+        近似；策略一按次日确认收盘价成交，其余策略按次日开盘成交，未计手续费与滑点。
+        *累计回撤按信号顺序等权累加计算，未做仓位控制与并发持仓管理，会高估真实回撤。
+      </div>
+    </div>
+    <div id="btResults" class="hidden">
+      <div class="panel">
+        <div class="panel-head"><h2>汇总</h2><span class="muted small" id="btMeta"></span></div>
+        <div class="table-wrap">
+          <table class="data-table" id="btSummaryTable">
+            <thead><tr><th>策略</th><th>信号数</th><th>可交易</th><th>胜率</th><th>平均收益</th><th>平均盈亏比</th><th>累计回撤*</th><th>平均持仓</th><th>持仓分布</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>交易明细（最多 300 笔）</h2><button class="btn tiny" id="btnBtExport">导出</button></div>
+        <div class="table-wrap">
+          <table class="data-table compact" id="btTradeTable">
+            <thead><tr><th>策略</th><th>代码</th><th>名称</th><th>触发日</th><th>买入日</th><th>买入价</th><th>卖出日</th><th>卖出价</th><th>收益%</th><th>持有天数</th><th>卖出原因</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div id="footerSources">数据来源：腾讯财经（行情/日线，前复权）、东方财富（财报/质押/解禁/涨停池/行业归属）、同花顺（个股与板块资金流）、百度股市通（估值分位），经 akshare 与直连接口获取。</div>
+  <div class="disclaimer">仅供研究参考，不构成投资建议。数据可能存在延迟或错误，请以交易所与公司公告为准。</div>
+</footer>
+
+
+<div id="stockDrawer" class="stock-drawer hidden" aria-hidden="true">
+  <div class="sd-backdrop" data-drawer-close></div>
+  <aside class="sd-panel" role="dialog" aria-modal="true" aria-label="个股详情抽屉">
+    <header class="sd-head">
+      <div class="sd-source" id="stockDrawerSource">来自：列表</div>
+      <div class="row-actions">
+        <span class="muted small" id="stockDrawerHint"></span>
+        <button class="btn tiny ghost" data-drawer-close>关闭 Esc</button>
+      </div>
+    </header>
+    <div class="sd-body" id="stockDrawerBody">
+    <div id="stockContent" class="hidden">
+      <div class="panel stock-head">
+        <div class="stock-title">
+          <h2 id="stName">--</h2><span class="mono muted" id="stCode"></span>
+          <span class="tag" id="stIndustry"></span>
+          <span class="badge" id="stSignalBadge"></span>
+        </div>
+        <div class="stock-quote" id="stQuote"></div>
+      </div>
+
+      <div class="layout two-col wide-left">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>K 线 / 均线 / 成交量 <span class="tag">日线口径</span></h2>
+            <div class="row-actions">
+              <span class="muted small">不随行情时间切换</span>
+              <div class="seg" id="periodSeg">
+                <button data-period="daily" class="active">日线</button>
+                <button data-period="weekly">周线</button>
+                <button data-period="monthly">月线</button>
+              </div>
+            </div>
+          </div>
+          <div id="chartKline" class="chart tall"></div>
+          <div class="chart-row">
+            <div class="chart-box"><div class="chart-title">MACD (12,26,9)</div><div id="chartMacd" class="chart"></div></div>
+            <div class="chart-box"><div class="chart-title">KDJ (9,3,3)</div><div id="chartKdj" class="chart"></div></div>
+            <div class="chart-box"><div class="chart-title">RSI (6/12/24)</div><div id="chartRsi" class="chart"></div></div>
+          </div>
+        </div>
+
+        <div class="side-col">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>估值分位（近 5 年）</h2>
+              <div class="seg" id="valSeg">
+                <button data-val="pe" class="active">PE(TTM)</button>
+                <button data-val="pb">PB</button>
+              </div>
+            </div>
+            <div id="valStats" class="stat-row"></div>
+            <div id="chartValuation" class="chart mid"></div>
+            <div class="note" id="valNote">分位为当前值在近 5 年序列中的百分位；序列来源百度股市通，缺失日不补。</div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h2>风险提示</h2></div>
+            <div id="riskList" class="risk-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="layout two-col">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>基本面：最近 8 个季度</h2>
+            <span class="muted small" id="finPeriodNote"></span>
+          </div>
+          <div id="chartFin" class="chart mid"></div>
+          <div class="table-wrap">
+            <table class="data-table compact" id="finTable">
+              <thead><tr><th>报告期</th><th>营收(亿)</th><th>营收同比</th><th>净利(亿)</th><th>净利同比</th><th>毛利率</th><th>ROE</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="note">口径：东财业绩报表，年初至今累计值（Q1 即一季报，Q3 即三季报，非单季）。</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>行业对比（ROE 排名）</h2><span class="muted small" id="peerNote"></span></div>
+          <div class="table-wrap">
+            <table class="data-table compact" id="peerTable">
+              <thead><tr><th>排名</th><th>代码</th><th>名称</th><th>ROE</th><th>营收同比</th><th>净利同比</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>内置策略命中标注 <span class="tag">日线口径</span></h2>
+          <span class="muted small">规则来自用户自定义策略，仅供研究参考，不构成投资建议</span>
+        </div>
+        <div class="strategy-grid" id="strategyCards"></div>
+        <div class="table-wrap">
+          <table class="data-table compact" id="signalTable">
+            <thead><tr><th>触发日</th><th>策略</th><th>状态</th><th>买入参考</th><th>止盈线(3日线)</th><th>止损价</th><th>形态分</th><th>触发原因</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    </div>
+    <footer class="sd-foot">
+      <span class="muted small">最近查看</span>
+      <div id="stockDrawerRecent" class="recent-list"></div>
+    </footer>
+  </aside>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

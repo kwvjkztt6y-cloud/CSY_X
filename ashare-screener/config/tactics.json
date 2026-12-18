@@ -1,0 +1,1311 @@
+{
+  "version": 1,
+  "books": [
+    {
+      "id": "cbd",
+      "name": "超短之王",
+      "author": "绿竹",
+      "desc": "情绪冰点/题材启动期，沿连板高度最高的龙头，在调整结束临界点介入，持股 1-3 天"
+    },
+    {
+      "id": "jd",
+      "name": "金鼎必杀技",
+      "author": "都督",
+      "desc": "只认主力在 K 线上留下的筹码证据：同位置反复涨停、巨量阴线被吃回、长期平台放量突破"
+    }
+  ],
+  "tactics": [
+    {
+      "id": "cbd_one_stroke",
+      "book": "cbd",
+      "name": "一支笔",
+      "engine": "one_stroke",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《超短之王》一支笔",
+      "desc": "连续涨停，三板定性、四板为转折板；只做市场连板高度最高的龙头。",
+      "params": {
+        "min_boards": 3,
+        "height_rank_top": 3,
+        "take_profit_pct": 5,
+        "stop_loss_pct": -4.3,
+        "max_hold_days": 3
+      },
+      "param_labels": {
+        "min_boards": "最少连板数",
+        "height_rank_top": "连板高度排名前 N",
+        "take_profit_pct": "次日止盈 %",
+        "stop_loss_pct": "止损 %",
+        "max_hold_days": "最长持有(交易日)"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "连续涨停，三板定性、四板为转折板，走势为奔跑型（次日小幅高开震荡上行封板，或高开8%以上/一字秒板）",
+          "params_text": "连板数≥3；7板≈翻倍",
+          "implementable": "yes"
+        },
+        {
+          "type": "过滤",
+          "desc": "只买市场连板高度最高的龙头（有总龙头不做分龙头）",
+          "params_text": "连板高度排名前1-3",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "四板封住后接力（有三必有五）；五板烂板次日按分时过顶追涨或打板",
+          "params_text": "涨停封板；烂板案例换手21%",
+          "implementable": "partial"
+        },
+        {
+          "type": "止盈",
+          "desc": "次日涨幅达标即走；封死涨停则持有，断板不新高卖出",
+          "params_text": "次日≥5%",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "分时跌破关键位或买入后三日不涨",
+          "params_text": "−4.3%；3个交易日",
+          "implementable": "yes"
+        }
+      ],
+      "note": "封板/烂板、分时过顶无法用日线数据判定，信号仅标注「连板高度」事实，接力需盘中确认。"
+    },
+    {
+      "id": "cbd_two_stars",
+      "book": "cbd",
+      "name": "两颗星",
+      "engine": "two_stars",
+      "output": "buy",
+      "implementable": "partial",
+      "source": "《超短之王》两颗星",
+      "desc": "一根长阳（最好涨停、位于底部）后连出 2 根小实体星线，下影线短、切入长阳实体短。",
+      "params": {
+        "long_yang_pct": 7.0,
+        "star_max_body_pct": 3.0,
+        "stars": 2,
+        "stop_half_body": true
+      },
+      "param_labels": {
+        "long_yang_pct": "长阳涨幅阈值 %（原文未给，估算）",
+        "star_max_body_pct": "星线实体上限 %",
+        "stars": "星线根数",
+        "stop_half_body": "跌破长阳实体一半止损"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "一根长阳（最好涨停、位于底部）后连出2根小实体星线，下影线短、切入长阳实体短",
+          "params_text": "长阳涨幅阈值原文未给；星线2根",
+          "implementable": "partial"
+        },
+        {
+          "type": "买入",
+          "desc": "第2颗星出现后的第3个交易日买入或打板",
+          "params_text": "第3个交易日",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "收盘跌回长阳实体一半以下",
+          "params_text": "原文未给具体数值",
+          "implementable": "no"
+        }
+      ],
+      "note": "「长阳」原文无阈值，默认 7%（可调）；止损位为实体中线估算。"
+    },
+    {
+      "id": "cbd_beauty_shoulder",
+      "book": "cbd",
+      "name": "美人肩",
+      "engine": "beauty_shoulder",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《超短之王》美人肩",
+      "desc": "3–4 个涨停后冲高回落，调整 1–4 个交易日，底部逐级抬高或反包。",
+      "params": {
+        "limit_ups": 3,
+        "adjust_days_min": 1,
+        "adjust_days_max": 4,
+        "vol_ratio": 1.2
+      },
+      "param_labels": {
+        "limit_ups": "前置涨停数",
+        "adjust_days_min": "最少调整日",
+        "adjust_days_max": "最多调整日",
+        "vol_ratio": "放量倍数"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "3–4个涨停后冲高回落，调整1–4个交易日，底部逐级抬高或出现反包",
+          "params_text": "调整≤4个交易日",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "第5日高开或放量站上前两日成交均价，回踩均价加仓",
+          "params_text": "收盘价>前两日成交均价",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "跌回调整平台下沿或跌破前两日成交均价",
+          "params_text": "原文未给具体数值",
+          "implementable": "no"
+        }
+      ],
+      "note": "止损取调整平台下沿（原文无数值，用结构位代替）。"
+    },
+    {
+      "id": "cbd_wave567",
+      "book": "cbd",
+      "name": "567战法",
+      "engine": "wave567",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《超短之王》567战法",
+      "desc": "已成妖后停止涨停转入回调，观察顶部下来第 5/6/7 个交易日，换手由递减转持续递增。",
+      "params": {
+        "peak_lookback": 30,
+        "days_min": 5,
+        "days_max": 7,
+        "shrink_ratio": 0.6,
+        "breakout_vol": 1.5
+      },
+      "param_labels": {
+        "peak_lookback": "妖股高点回看天数",
+        "days_min": "回调起始日",
+        "days_max": "回调最迟日",
+        "shrink_ratio": "缩量阈值（相对高点量）",
+        "breakout_vol": "突破放量倍数"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "已成妖（连续多次涨停）后停止涨停回调，观察顶部下来第5/6/7个交易日，换手由递减转持续递增",
+          "params_text": "回调第5–7日；换手拐点",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "第5日严重缩量低吸；第6日放量突破平台追涨（强5弱7）",
+          "params_text": "缩量程度原文未给；第5/6日",
+          "implementable": "partial"
+        },
+        {
+          "type": "止损",
+          "desc": "第7日仍不突破转旗形处理；跌破平台下沿",
+          "params_text": "第7个交易日",
+          "implementable": "yes"
+        }
+      ],
+      "note": "「严重缩量」原文无阈值，默认量能 ≤ 高点日 60%（可调）。"
+    },
+    {
+      "id": "cbd_flag",
+      "book": "cbd",
+      "name": "旗形整理",
+      "engine": "flag",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《超短之王》旗形整理",
+      "desc": "上涨趋势中横盘平台整理，量能萎缩，突破当日追涨。",
+      "params": {
+        "platform_min": 8,
+        "platform_max": 15,
+        "shrink_ratio": 0.7,
+        "breakout_vol": 1.5
+      },
+      "param_labels": {
+        "platform_min": "最少整理日",
+        "platform_max": "最多整理日",
+        "shrink_ratio": "整理期量能/前期量能",
+        "breakout_vol": "突破放量倍数"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "上涨趋势中横盘平台整理，量能萎缩",
+          "params_text": "8–12个交易日，最多15日",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "平台突破当日追涨或打板",
+          "params_text": "突破日（T+0或T+1）",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "跌破旗面下轨；15日仍未突破判失败；买入三天不涨即错",
+          "params_text": "3日；15日",
+          "implementable": "yes"
+        }
+      ],
+      "note": "突破日以收盘价 > 平台高点且量比达标判定。"
+    },
+    {
+      "id": "cbd_yizi",
+      "book": "cbd",
+      "name": "一字板",
+      "engine": "yizi_open",
+      "output": "buy",
+      "implementable": "partial",
+      "source": "《超短之王》一字板",
+      "desc": "连续一字板后首次打开，开板当日介入。",
+      "params": {
+        "min_yizi": 2,
+        "open_day_vol": 2.0
+      },
+      "param_labels": {
+        "min_yizi": "最少连续一字板数",
+        "open_day_vol": "开板日放量倍数"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "连续一字板后首次打开，题材越独特、预期差越大越好",
+          "params_text": "开板首日",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "开板当日：偏离均价±2–3%、上穿均价、分时过4.3%/7.19%回踩不破",
+          "params_text": "2–3%；4.3%；7.19%",
+          "implementable": "yes"
+        },
+        {
+          "type": "止盈",
+          "desc": "次日达标即走，涨停则续持",
+          "params_text": "次日≥5%",
+          "implementable": "yes"
+        },
+        {
+          "type": "仓位",
+          "desc": "轻仓试错，极看好才加",
+          "params_text": "1–2成，最高≤3成",
+          "implementable": "yes"
+        }
+      ],
+      "note": "均价/分时条件需盘中数据，日线信号仅标注「开板首日」，实际买点需盘中确认。"
+    },
+    {
+      "id": "cbd_earth_sky",
+      "book": "cbd",
+      "name": "地天板",
+      "engine": "earth_sky",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《超短之王》地天板",
+      "desc": "早盘杀至跌停或接近跌停后拉至涨停，打板买入。",
+      "params": {
+        "min_amplitude": 19.0,
+        "stop_loss_pct": -4.3
+      },
+      "param_labels": {
+        "min_amplitude": "当日振幅下限 %",
+        "stop_loss_pct": "止损 %"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "早盘杀至跌停或接近跌停后拉至涨停",
+          "params_text": "当日振幅≥19%（10CM）",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "打板买入（不赌翘板）",
+          "params_text": "涨停价",
+          "implementable": "yes"
+        },
+        {
+          "type": "止盈",
+          "desc": "次日冲高不封即走",
+          "params_text": "次日溢价（案例1–9个涨停）",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "分时跌破关键位",
+          "params_text": "−4.3%",
+          "implementable": "yes"
+        }
+      ],
+      "note": "日线振幅与收盘涨停可判定；跌停时点与分时需盘中确认。"
+    },
+    {
+      "id": "cbd_seven_yang",
+      "book": "cbd",
+      "name": "七连阳",
+      "engine": "seven_yang",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《超短之王》七连阳",
+      "desc": "底部区域连续 7 根以上小阳线，量能温和放大，已突破 60 日线与半年线。",
+      "params": {
+        "min_yang": 7,
+        "max_daily_pct": 5.0,
+        "ma": [
+          60,
+          120
+        ]
+      },
+      "param_labels": {
+        "min_yang": "最少连阳根数",
+        "max_daily_pct": "单日涨幅上限 %（小阳线）",
+        "ma": "需站上的均线"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "底部区域连续7根以上小阳线，量温和放大，已突破60日线与半年线",
+          "params_text": "7根；60日；120日均线",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "七连阳后缩量回调，回调结束反转或放量突破时买入",
+          "params_text": "缩量/放量倍数原文未给",
+          "implementable": "partial"
+        },
+        {
+          "type": "止损",
+          "desc": "次日不拉、再等一日仍不拉即退出",
+          "params_text": "2个交易日",
+          "implementable": "yes"
+        }
+      ],
+      "note": "回调结束的「反转」用收盘价重新站上 MA5 近似。"
+    },
+    {
+      "id": "cbd_propeller",
+      "book": "cbd",
+      "name": "高位螺旋桨",
+      "engine": "high_propeller",
+      "output": "sell",
+      "implementable": "yes",
+      "source": "《超短之王》高位螺旋桨",
+      "desc": "连续涨停高位出现小实体 + 长上下影螺旋桨或光头长阴，冲板失败，底部巨量。",
+      "params": {
+        "min_turnover": 25.0,
+        "shadow_ratio": 2.0,
+        "recent_limit_ups": 2
+      },
+      "param_labels": {
+        "min_turnover": "换手率下限 %",
+        "shadow_ratio": "影线/实体 倍数",
+        "recent_limit_ups": "近期涨停数"
+      },
+      "rules": [
+        {
+          "type": "卖出",
+          "desc": "连续涨停高位出现小实体+长上下影螺旋桨或光头长阴，冲板失败，底部巨量",
+          "params_text": "换手≥25%（案例）",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "跌破螺旋桨K线最低价",
+          "params_text": "形态最低价",
+          "implementable": "yes"
+        }
+      ],
+      "note": "对所有持仓的退出提示，不作为买入信号。"
+    },
+    {
+      "id": "cbd_magic_numbers",
+      "book": "cbd",
+      "name": "分时神奇数字",
+      "engine": "manual",
+      "output": "manual",
+      "implementable": "partial",
+      "source": "《超短之王》分时神奇数字",
+      "desc": "过 4.3% 回踩不破、过 7.19% 回踩不破为狙击点；破位反抽上穿为二买。20CM 对应 8.6%/11.4%/14.4%。",
+      "params": {
+        "levels": [
+          4.3,
+          5.7,
+          7.19
+        ],
+        "stop_loss_pct": -4.3
+      },
+      "param_labels": {
+        "levels": "分时关键位 %",
+        "stop_loss_pct": "止损 %"
+      },
+      "rules": [
+        {
+          "type": "买入",
+          "desc": "过4.3%回踩不破、过7.19%回踩不破为狙击点；破位反抽上穿为二买",
+          "params_text": "4.3%/5.7%/7.19%；20CM×2",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "跌破关键位",
+          "params_text": "−4.3%",
+          "implementable": "yes"
+        }
+      ],
+      "note": "需要 1 分钟分时数据，本工具不采集分时，仅作为盘中人工复核提示。"
+    },
+    {
+      "id": "cbd_death_turnover",
+      "book": "cbd",
+      "name": "死亡换手率",
+      "engine": "death_turnover",
+      "output": "buy",
+      "implementable": "partial",
+      "source": "《超短之王》死亡换手率",
+      "desc": "真实换手率超阈值，次日易出地天板/反包。",
+      "params": {
+        "min_turnover": 70.0
+      },
+      "param_labels": {
+        "min_turnover": "换手率阈值 %（真实换手需剔除 5% 以上股东，本工具用交易所换手率近似）"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "真实换手率超阈值，次日易出地天板/反包",
+          "params_text": "真实换手>70%（剔除5%以上股东）",
+          "implementable": "yes"
+        }
+      ],
+      "note": "交易所换手率通常低于真实换手，阈值可在页面上调低校准。"
+    },
+    {
+      "id": "cbd_sentiment",
+      "book": "cbd",
+      "name": "情绪市况",
+      "engine": "market_gate",
+      "output": "filter",
+      "implementable": "partial",
+      "source": "《超短之王》情绪市况",
+      "desc": "市场下跌一段后的冰点期为最佳买点；题材集体翻倍、投机高潮后退潮期休息；早盘跌停家数过多需警惕。",
+      "params": {
+        "limit_down_alert": 6,
+        "limit_up_boom": 80
+      },
+      "param_labels": {
+        "limit_down_alert": "跌停家数警戒线",
+        "limit_up_boom": "涨停家数过热线"
+      },
+      "rules": [
+        {
+          "type": "过滤",
+          "desc": "市场下跌一段后的冰点期为最佳买点；题材集体翻倍、投机高潮后退潮期休息",
+          "params_text": "定性判断",
+          "implementable": "no"
+        },
+        {
+          "type": "过滤",
+          "desc": "早盘跌停家数过多需高度警惕，降低仓位或空仓",
+          "params_text": "跌停家数≥5–6只",
+          "implementable": "yes"
+        }
+      ],
+      "note": "跌停家数可自动统计；冰点/退潮周期为定性判断，列入人工复核。"
+    },
+    {
+      "id": "cbd_review_rank",
+      "book": "cbd",
+      "name": "复盘选股",
+      "engine": "review_rank",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《超短之王》复盘选股",
+      "desc": "每日按连板高度（8 板→…→首板）排序建池，只留少数标的。",
+      "params": {
+        "top_n": 4,
+        "track_days": 15
+      },
+      "param_labels": {
+        "top_n": "保留标的数",
+        "track_days": "强势股跟踪天数"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "每日按连板高度（8板→…→首板）排序建池，只留少数标的",
+          "params_text": "3–4只",
+          "implementable": "yes"
+        },
+        {
+          "type": "过滤",
+          "desc": "前期强势股跟踪满一定时间未启动即剔除",
+          "params_text": "15个交易日",
+          "implementable": "yes"
+        }
+      ],
+      "note": "连板高度由本地日线逐日统计。"
+    },
+    {
+      "id": "cbd_auction",
+      "book": "cbd",
+      "name": "早盘竞价",
+      "engine": "auction_gap",
+      "output": "buy",
+      "implementable": "partial",
+      "source": "《超短之王》早盘竞价",
+      "desc": "高开幅度约 7% 且符合预期先打一笔；明显低于预期放弃。",
+      "params": {
+        "gap_pct": 7.0,
+        "gap_tol": 1.5,
+        "min_boards": 1
+      },
+      "param_labels": {
+        "gap_pct": "目标高开 %",
+        "gap_tol": "允许偏差 %",
+        "min_boards": "前一日至少连板数"
+      },
+      "rules": [
+        {
+          "type": "买入",
+          "desc": "高开幅度约7%且符合预期先打一笔；明显低于预期放弃",
+          "params_text": "高开≈7%",
+          "implementable": "partial"
+        }
+      ],
+      "note": "开盘价可计算，竞价量能与预期差无法自动判定。"
+    },
+    {
+      "id": "cbd_money",
+      "book": "cbd",
+      "name": "资金管理",
+      "engine": "manual",
+      "output": "manual",
+      "implementable": "yes",
+      "source": "《超短之王》资金管理",
+      "desc": "超短资金 ≤40%，单票分 2–3 批；单笔 3%–5%、按周 5% 达标；账户回撤 10% 停止操作。",
+      "params": {
+        "max_position": 0.4,
+        "single_take_profit": 5,
+        "week_target": 5,
+        "max_drawdown": 10
+      },
+      "param_labels": {
+        "max_position": "超短资金占比上限",
+        "single_take_profit": "单笔止盈 %",
+        "week_target": "周收益目标 %",
+        "max_drawdown": "账户回撤停止线 %"
+      },
+      "rules": [
+        {
+          "type": "仓位",
+          "desc": "超短资金占总资金上限，单票与买点分批",
+          "params_text": "≤40%；分2–3批（买点分3批）",
+          "implementable": "yes"
+        },
+        {
+          "type": "止盈",
+          "desc": "单笔与单周收益目标",
+          "params_text": "单笔3%–5%；周5%",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "账户总回撤达阈值即停止操作、空仓复盘",
+          "params_text": "回撤10%",
+          "implementable": "yes"
+        }
+      ],
+      "note": "属于交易纪律，不参与选股，页面作为风控提示展示。"
+    },
+    {
+      "id": "cbd_identity",
+      "book": "cbd",
+      "name": "辨识度",
+      "engine": "manual",
+      "output": "manual",
+      "implementable": "no",
+      "source": "《超短之王》辨识度",
+      "desc": "空间高度、稀缺独苗、逆势拉板、封单持续加大、烂板弱转强、大杀不跌等 12 类特征。",
+      "params": {},
+      "param_labels": {},
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "空间高度、稀缺独苗、逆势拉板、封单持续加大、烂板弱转强、大杀不跌等12类特征",
+          "params_text": "原文未给具体数值",
+          "implementable": "no"
+        }
+      ],
+      "note": "无法用行情数据自动判定，列入人工复核提示。"
+    },
+    {
+      "id": "jd_ceiling",
+      "book": "jd",
+      "name": "杀破天花板",
+      "engine": "ceiling_break",
+      "output": "buy",
+      "implementable": "partial",
+      "source": "《金鼎必杀技》杀破天花板",
+      "desc": "长期区间横盘后放量突破平台上沿，突破当日买入；跌回区间即失败。",
+      "params": {
+        "platform_days": 250,
+        "platform_amp": 40.0,
+        "breakout_vol": 1.8,
+        "target_pct": 30
+      },
+      "param_labels": {
+        "platform_days": "横盘回看天数（原文无最短阈值，估算）",
+        "platform_amp": "横盘振幅上限 %",
+        "breakout_vol": "突破放量倍数",
+        "target_pct": "第一目标 %"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "长期区间横盘后放量突破平台上沿（破历史新高或创几年新高）",
+          "params_text": "横盘案例2–3年、13年；最短未给",
+          "implementable": "partial"
+        },
+        {
+          "type": "买入",
+          "desc": "放量突破当日买入；回踩区间上轨不回到区间内且缩量时加仓",
+          "params_text": "突破日；回踩不破上轨",
+          "implementable": "yes"
+        },
+        {
+          "type": "止盈",
+          "desc": "突破后一波常见30%–90%，底部形态案例5倍以上",
+          "params_text": "30%分批止盈",
+          "implementable": "partial"
+        },
+        {
+          "type": "止损",
+          "desc": "重新跌回原整理区间之内即形态失败",
+          "params_text": "跌回区间内",
+          "implementable": "yes"
+        }
+      ],
+      "note": "「横盘多久」原文无最短阈值，默认 250 个交易日；止盈目标为估算值。"
+    },
+    {
+      "id": "jd_hidden",
+      "book": "jd",
+      "name": "暗度陈仓",
+      "engine": "hidden_army",
+      "output": "buy",
+      "implementable": "partial",
+      "source": "《金鼎必杀技》暗度陈仓",
+      "desc": "高开低走巨量阴线洗盘，其后量能萎缩；放量涨停越过阴线最高价时介入。",
+      "params": {
+        "huge_yin_turnover": 15.0,
+        "window": 10,
+        "breakout_vol": 2.0
+      },
+      "param_labels": {
+        "huge_yin_turnover": "巨量阴线换手下限 %（原文无绝对阈值，估算）",
+        "window": "越过阴线高点的最大等待日",
+        "breakout_vol": "突破放量倍数"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "高开低走巨量阴线洗盘，其后量能逐步萎缩",
+          "params_text": "换手越高越好（无绝对阈值）",
+          "implementable": "no"
+        },
+        {
+          "type": "买入",
+          "desc": "后续放量涨停或一字板冲过该巨量阴线最高价时介入",
+          "params_text": "收盘价>阴线最高价",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "冲过后回落跌回阴线实体内部",
+          "params_text": "阴线实体",
+          "implementable": "partial"
+        }
+      ],
+      "note": "「巨量」原文只说换手越高越好，默认 15%（可调）；选股条件本身定性。"
+    },
+    {
+      "id": "jd_triple",
+      "book": "jd",
+      "name": "三连发",
+      "engine": "triple_shot",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《金鼎必杀技》三连发",
+      "desc": "相隔大致相同时间，在相同位置连续三次放量涨停；回踩低吸。",
+      "params": {
+        "spacing_tol": 4,
+        "max_span": 45,
+        "price_tol": 0.05
+      },
+      "param_labels": {
+        "spacing_tol": "间隔天数容差",
+        "max_span": "三次涨停最大跨度(日)",
+        "price_tol": "同位置价格容差"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "相隔大致相同时间，在相同位置连续三次放量涨停，涨停放量、中间缩量",
+          "params_text": "3次涨停",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "三连发形成后回踩低吸，分批买入",
+          "params_text": "先买1/2，放量再买1/2",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "跌回第三次涨停起点下方",
+          "params_text": "第三次涨停起涨点",
+          "implementable": "yes"
+        }
+      ],
+      "note": "同位置以三次涨停收盘价差 ≤5% 判定。"
+    },
+    {
+      "id": "jd_island",
+      "book": "jd",
+      "name": "岛型反转",
+      "engine": "island_reversal",
+      "output": "buy",
+      "implementable": "partial",
+      "source": "《金鼎必杀技》岛型反转",
+      "desc": "先向下跳空，缺口下方横盘止跌，再向上跳空，两缺口位于同一价格区域。",
+      "params": {
+        "gap_window": 25,
+        "max_island_days": 15,
+        "gap_same_tol": 0.06
+      },
+      "param_labels": {
+        "gap_window": "回看窗口(日)",
+        "max_island_days": "孤岛最长天数（原文无上限，估算）",
+        "gap_same_tol": "两缺口同区域容差"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "向下跳空→低位横盘止跌→向上跳空，两缺口位于同一价格区域，中间缩量整理",
+          "params_text": "缺口同区域；整理时间上限未给",
+          "implementable": "partial"
+        },
+        {
+          "type": "买入",
+          "desc": "向上跳空或跳空涨停当日买入，可分批",
+          "params_text": "跳空日",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "缺口被回补、跌回孤岛区间",
+          "params_text": "缺口下沿",
+          "implementable": "yes"
+        }
+      ],
+      "note": "「整理时间不宜过长」原文无上限，默认 15 日（可调）。"
+    },
+    {
+      "id": "jd_fake_yin",
+      "book": "jd",
+      "name": "假阴真阳",
+      "engine": "fake_yin",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《金鼎必杀技》假阴真阳",
+      "desc": "当日最高价与最低价均高于前一日，但收盘低于开盘（收阴实涨），跳空高开低走。",
+      "params": {
+        "min_gap_pct": 1.0
+      },
+      "param_labels": {
+        "min_gap_pct": "最低高开幅度 %"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "当日最高价与最低价均高于前一日但收盘低于开盘（收阴实涨），跳空高开低走",
+          "params_text": "最高低点>前日对应价",
+          "implementable": "yes"
+        },
+        {
+          "type": "过滤",
+          "desc": "须处于上涨途中、位置不高、底部扎实，且契合热点",
+          "params_text": "位置阈值原文未给",
+          "implementable": "no"
+        },
+        {
+          "type": "止盈",
+          "desc": "次日冲高即走，不恋战",
+          "params_text": "次日10%–12%（案例）",
+          "implementable": "yes"
+        }
+      ],
+      "note": "「位置不高」用「距 60 日低点涨幅 ≤50%」替代（可调）。"
+    },
+    {
+      "id": "jd_cloud_ladder",
+      "book": "jd",
+      "name": "登云梯",
+      "engine": "yizi_open",
+      "output": "buy",
+      "implementable": "partial",
+      "source": "《金鼎必杀技》登云梯",
+      "desc": "突发利好导致连续一字涨停，节数越多越好，首次开板当日介入。",
+      "params": {
+        "min_yizi": 3,
+        "open_day_vol": 2.0
+      },
+      "param_labels": {
+        "min_yizi": "最少一字板节数（案例 ≥3，估算）",
+        "open_day_vol": "开板日放量倍数"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "突发利好导致连续一字涨停，首次开板",
+          "params_text": "一字板节数越多越好（案例≥3）",
+          "implementable": "partial"
+        },
+        {
+          "type": "买入",
+          "desc": "一字板打开当日打板或低吸",
+          "params_text": "开板首日",
+          "implementable": "yes"
+        },
+        {
+          "type": "过滤",
+          "desc": "节数越高、预期差越大、市场氛围越好，溢价越高",
+          "params_text": "无量化阈值",
+          "implementable": "no"
+        }
+      ],
+      "note": "与「一字板」共用引擎，最小节数默认 3。"
+    },
+    {
+      "id": "jd_dragon_return",
+      "book": "jd",
+      "name": "龙回头",
+      "engine": "dragon_return",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《金鼎必杀技》龙回头",
+      "desc": "前期翻倍以上的公认龙头，调整 3–10 个交易日（理想 5–7 日），回调极度缩量，在关键均线止跌后放量突破。",
+      "params": {
+        "prior_gain_pct": 100,
+        "adjust_days_min": 3,
+        "adjust_days_max": 10,
+        "shrink_ratio": 0.6,
+        "ma": [
+          20,
+          60
+        ]
+      },
+      "param_labels": {
+        "prior_gain_pct": "前期涨幅下限 %",
+        "adjust_days_min": "最少调整日",
+        "adjust_days_max": "最多调整日",
+        "shrink_ratio": "缩量阈值",
+        "ma": "止跌均线"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "前期翻倍以上的公认龙头，调整3–10个交易日（理想5–7日），回调极度缩量，在关键均线止跌",
+          "params_text": "3–10日；理想5–7日",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "再度放量突破整理区间（前高/平台上沿）",
+          "params_text": "突破前高",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "跌破整理区间下沿或重要均线",
+          "params_text": "区间下沿/均线",
+          "implementable": "yes"
+        }
+      ],
+      "note": "「公认龙头」用「60 日内涨幅 ≥100%」近似（可调），龙头地位仍需人工。"
+    },
+    {
+      "id": "jd_limit_smash",
+      "book": "jd",
+      "name": "涨停被砸低开",
+      "engine": "limit_smash",
+      "output": "buy",
+      "implementable": "partial",
+      "source": "《金鼎必杀技》涨停被砸低开",
+      "desc": "龙头强势涨停被砸开，涨停价成交量大、收盘仅小涨；次日大幅低开后企稳买入。",
+      "params": {
+        "min_turnover": 25.0,
+        "max_close_pct": 5.0,
+        "low_open_pct": -3.0
+      },
+      "param_labels": {
+        "min_turnover": "被砸日换手下限 %",
+        "max_close_pct": "被砸日收盘涨幅上限 %",
+        "low_open_pct": "次日低开幅度"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "龙头强势涨停被砸开，当日涨停价成交量大，收盘仅小涨",
+          "params_text": "换手≥25%（案例25%–34%）",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "次日大幅低开、企稳后买入，低开越多成本越优",
+          "params_text": "低开幅度阈值原文未给",
+          "implementable": "partial"
+        },
+        {
+          "type": "止损",
+          "desc": "跌破前一日最低价或分时关键位",
+          "params_text": "前日最低；−4.3%",
+          "implementable": "yes"
+        }
+      ],
+      "note": "开盘低开幅度用 −3% 估算（可调），「企稳」需盘中确认。"
+    },
+    {
+      "id": "jd_double_sword",
+      "book": "jd",
+      "name": "双剑合璧",
+      "engine": "double_sword",
+      "output": "buy",
+      "implementable": "yes",
+      "source": "《金鼎必杀技》双剑合璧",
+      "desc": "两个不同位置各出现连续两个涨停，重心逐级上移。",
+      "params": {
+        "min_limit_ups": 4,
+        "max_window": 60,
+        "price_tol": 0.03
+      },
+      "param_labels": {
+        "min_limit_ups": "最少涨停总数",
+        "max_window": "形态最大跨度(日)",
+        "price_tol": "重心上移容差"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "两个不同位置各出现连续两个涨停，重心逐级上移（三剑更强）",
+          "params_text": "≥4个涨停",
+          "implementable": "yes"
+        },
+        {
+          "type": "买入",
+          "desc": "第二个双剑形成后回踩低吸，或次日高开狙击",
+          "params_text": "回踩/次日高开",
+          "implementable": "yes"
+        },
+        {
+          "type": "止损",
+          "desc": "跌回第一个双剑位置下方",
+          "params_text": "首个双剑平台",
+          "implementable": "yes"
+        }
+      ],
+      "note": "以两组「连续两涨停」且后一组平台高于前一组判定。"
+    },
+    {
+      "id": "jd_top_bottom",
+      "book": "jd",
+      "name": "顶底定量",
+      "engine": "top_bottom",
+      "output": "sell",
+      "implementable": "partial",
+      "source": "《金鼎必杀技》顶底定量",
+      "desc": "结构须见三且速率减弱；底部双突破买入，顶部双破位清仓。",
+      "params": {
+        "segment_min_days": 5,
+        "top_break_pct": 3.0
+      },
+      "param_labels": {
+        "segment_min_days": "每段最少天数",
+        "top_break_pct": "破位确认幅度 %"
+      },
+      "rules": [
+        {
+          "type": "选股",
+          "desc": "结构须见三且速率减弱，叠加顶/底形态；底部双突破、顶部双破位确认",
+          "params_text": "三段式结构",
+          "implementable": "partial"
+        },
+        {
+          "type": "卖出",
+          "desc": "顶部双破位（破上升趋势线+破头部形态）即清仓",
+          "params_text": "双破位",
+          "implementable": "yes"
+        },
+        {
+          "type": "过滤",
+          "desc": "顶部末期巨量转缩量并出现指标背离；底部末期必缩量",
+          "params_text": "巨量/缩量无阈值",
+          "implementable": "partial"
+        }
+      ],
+      "note": "「见三/速率减弱」无量化公式，仅实现「跌破 MA20 且跌破前低」的双破位卖出提示。"
+    },
+    {
+      "id": "jd_bottom_top",
+      "book": "jd",
+      "name": "底后有顶",
+      "engine": "bottom_top",
+      "output": "sell",
+      "implementable": "yes",
+      "source": "《金鼎必杀技》底后有顶",
+      "desc": "底部区域震荡幅度过大且放量，视为底部转顶部。",
+      "params": {
+        "range_pct": 20.0,
+        "vol_mult": 1.5
+      },
+      "param_labels": {
+        "range_pct": "震荡幅度阈值 %",
+        "vol_mult": "放量倍数"
+      },
+      "rules": [
+        {
+          "type": "卖出",
+          "desc": "底部区域震荡幅度过大且放量，底部转为顶部",
+          "params_text": "震荡幅度>20%",
+          "implementable": "yes"
+        }
+      ],
+      "note": "以近 20 日振幅与量能判定。"
+    },
+    {
+      "id": "jd_time_window",
+      "book": "jd",
+      "name": "时间窗口",
+      "engine": "time_window",
+      "output": "filter",
+      "implementable": "yes",
+      "source": "《金鼎必杀技》时间窗口",
+      "desc": "变盘窗口与前一波等长、黄金分割比例或费氏数列 5/8/13/21/34/55/89 日。",
+      "params": {
+        "fib": [
+          5,
+          8,
+          13,
+          21,
+          34,
+          55,
+          89
+        ],
+        "tol": 1
+      },
+      "param_labels": {
+        "fib": "费氏天数序列",
+        "tol": "容差天数"
+      },
+      "rules": [
+        {
+          "type": "过滤",
+          "desc": "变盘窗口与前一波等长、黄金分割比例或费氏数列数字",
+          "params_text": "5/8/13/21/34/55/89日",
+          "implementable": "yes"
+        }
+      ],
+      "note": "作为可选过滤条件，开启后仅保留处于时间窗口的标的。"
+    },
+    {
+      "id": "jd_space",
+      "book": "jd",
+      "name": "空间定量",
+      "engine": "space_target",
+      "output": "aux",
+      "implementable": "yes",
+      "source": "《金鼎必杀技》空间定量",
+      "desc": "目标位为上一波等幅或黄金分割比例。",
+      "params": {
+        "ratios": [
+          0.382,
+          0.5,
+          0.618,
+          1.0
+        ]
+      },
+      "param_labels": {
+        "ratios": "目标比例"
+      },
+      "rules": [
+        {
+          "type": "止盈",
+          "desc": "目标位为上一波等幅或黄金分割比例",
+          "params_text": "0.382/0.5/0.618",
+          "implementable": "yes"
+        }
+      ],
+      "note": "不单独出信号，作为其它信号的目标价参考。"
+    },
+    {
+      "id": "jd_ma_structure",
+      "book": "jd",
+      "name": "均线结构",
+      "engine": "ma_structure",
+      "output": "filter",
+      "implementable": "yes",
+      "source": "《金鼎必杀技》均线结构",
+      "desc": "主周期波段结束后 5、10 日线向 20、30 日线靠拢，再进入新的同向波段。",
+      "params": {
+        "short": [
+          5,
+          10
+        ],
+        "mid": [
+          20,
+          30
+        ],
+        "converge_pct": 2.0
+      },
+      "param_labels": {
+        "short": "短期均线",
+        "mid": "中期均线",
+        "converge_pct": "靠拢判定 %"
+      },
+      "rules": [
+        {
+          "type": "过滤",
+          "desc": "主周期波段结束后5、10日线向20、30日线靠拢再发散",
+          "params_text": "5/10/20/30日均线",
+          "implementable": "yes"
+        }
+      ],
+      "note": "作为可选过滤条件使用。"
+    },
+    {
+      "id": "jd_market_grade",
+      "book": "jd",
+      "name": "行情分级",
+      "engine": "manual",
+      "output": "manual",
+      "implementable": "partial",
+      "source": "《金鼎必杀技》行情分级",
+      "desc": "按周线/日线/30 分钟/15 分钟分级，限定空间与时间预期：中级 30%–50%、次级 <30%、技术性 <15%。",
+      "params": {
+        "中级": [
+          30,
+          50
+        ],
+        "次级": [
+          0,
+          30
+        ],
+        "技术性": [
+          0,
+          15
+        ]
+      },
+      "param_labels": {},
+      "rules": [
+        {
+          "type": "过滤",
+          "desc": "按周线/日线/30分钟/15分钟分级，限定空间与时间预期",
+          "params_text": "中级30%–50%；次级<30%；技术<15%",
+          "implementable": "yes"
+        }
+      ],
+      "note": "30/15 分钟级别需分钟数据；日线级别可用涨幅与均线粗略分级，页面仅展示说明。"
+    },
+    {
+      "id": "jd_risk_control",
+      "book": "jd",
+      "name": "风控总纲",
+      "engine": "manual",
+      "output": "manual",
+      "implementable": "yes",
+      "source": "《金鼎必杀技》风控总纲",
+      "desc": "任何判断错误一律以破位止损保护，止损位绑定形态颈线/区间。",
+      "params": {
+        "stop_bind": "setup_low"
+      },
+      "param_labels": {
+        "stop_bind": "止损绑定位置"
+      },
+      "rules": [
+        {
+          "type": "止损",
+          "desc": "任何判断错误一律以破位止损保护，止损位绑定形态颈线/区间",
+          "params_text": "形态位止损",
+          "implementable": "yes"
+        }
+      ],
+      "note": "各战法信号的止损价均按形态位给出。"
+    },
+    {
+      "id": "jd_leader",
+      "book": "jd",
+      "name": "龙头认定",
+      "engine": "manual",
+      "output": "manual",
+      "implementable": "no",
+      "source": "《金鼎必杀技》龙头认定",
+      "desc": "只做市场总龙头或分支龙头，优先第一个被砸的票。",
+      "params": {},
+      "param_labels": {},
+      "rules": [
+        {
+          "type": "过滤",
+          "desc": "只做市场总龙头或分支龙头，优先第一个被砸的票",
+          "params_text": "定性+连板高度",
+          "implementable": "no"
+        }
+      ],
+      "note": "无法完全自动化，列入人工复核提示。"
+    }
+  ],
+  "manual_hints": [
+    {
+      "book": "超短之王",
+      "name": "辨识度",
+      "desc": "空间高度、稀缺独苗、逆势拉板、封单持续加大、烂板弱转强、大杀不跌等 12 类特征，需人工判断"
+    },
+    {
+      "book": "超短之王",
+      "name": "情绪周期",
+      "desc": "市场冰点/退潮期判断（题材集体翻倍后休息），需人工结合大势"
+    },
+    {
+      "book": "超短之王",
+      "name": "题材分级",
+      "desc": "大题材月级、中题材周级、小题材数日，起止判定需人工"
+    },
+    {
+      "book": "超短之王",
+      "name": "两颗星/美人肩止损位",
+      "desc": "原文仅给形态位（长阳实体/平台下沿），无百分比，需人工确认结构"
+    },
+    {
+      "book": "超短之王",
+      "name": "螺旋桨影线比例",
+      "desc": "原文只说形状像螺旋桨，未给影线倍率，工具按 2 倍估算"
+    },
+    {
+      "book": "超短之王",
+      "name": "盘感类规则",
+      "desc": "分时承接三点抬高、主力出剑、雷达异动等无可计算定义"
+    },
+    {
+      "book": "金鼎必杀技",
+      "name": "龙头地位",
+      "desc": "总龙头/分支龙头认定，需结合板块地位与连板高度人工判断"
+    },
+    {
+      "book": "金鼎必杀技",
+      "name": "位置不高/热点契合",
+      "desc": "假阴真阳要求位置不高且契合热点，工具以距 60 日低点涨幅近似"
+    },
+    {
+      "book": "金鼎必杀技",
+      "name": "速率减弱",
+      "desc": "三段式速率只有方向判断，无斜率公式，需人工看图"
+    }
+  ]
+}
